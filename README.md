@@ -41,7 +41,7 @@ The setup script handles:
 curl -fsSL https://raw.githubusercontent.com/yosh1/dotfiles/master/wsl/setup.sh | bash
 ```
 
-Installs zsh, git, gh, tmux, mosh, starship, mise (Node LTS), Claude Code, links `wsl/.zshrc`, `wsl/.tmux.conf`, `git/.gitconfig`, `starship/starship.toml`, and generates a new SSH key for the device. Then run `gh auth login` and `claude`.
+Installs zsh, git, gh, tmux, mosh, starship, zsh-autosuggestions, mise (Node LTS), Claude Code, links `wsl/.zshrc`, `wsl/.tmux.conf`, `git/.gitconfig`, `starship/starship.toml`, and generates a new SSH key for the device. Then run `gh auth login` and `claude`.
 
 ## Manual Symlinks
 

@@ -57,6 +57,13 @@ if ! command -v starship &>/dev/null; then
 fi
 ok "starship ready"
 
+if [ ! -d "$HOME/.local/share/zsh-autosuggestions" ]; then
+  info "Installing zsh-autosuggestions..."
+  git clone --depth 1 --branch v0.7.1 https://github.com/zsh-users/zsh-autosuggestions.git \
+    "$HOME/.local/share/zsh-autosuggestions"
+fi
+ok "zsh-autosuggestions ready"
+
 if ! command -v mise &>/dev/null; then
   info "Installing mise..."
   curl -fsSL https://mise.run | sh
