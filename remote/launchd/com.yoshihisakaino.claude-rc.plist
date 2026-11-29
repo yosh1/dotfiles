@@ -9,7 +9,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>[ -d /Applications/Tailscale.app ] && open -ga Tailscale; sleep 20; __HOME__/.local/bin/rc-up</string>
+    <string>[ -d /Applications/Tailscale.app ] &amp;&amp; open -ga Tailscale; sleep 20; __HOME__/.local/bin/rc-up</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
