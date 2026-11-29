@@ -9,9 +9,8 @@ if [[ -s "${ZDOTDIR:-$HOME}/.zprezto/init.zsh" ]]; then
   source "${ZDOTDIR:-$HOME}/.zprezto/init.zsh"
 fi
 
-# Customize to your needs...
-autoload -Uz promptinit
-prompt pure
+# Starship prompt
+eval "$(starship init zsh)"
 
 
 # rbenv
@@ -30,11 +29,24 @@ if [ -f '/Users/yoshihisakaino/google-cloud-sdk/path.zsh.inc' ]; then . '/Users/
 
 # The next line enables shell command completion for gcloud.
 if [ -f '/Users/yoshihisakaino/google-cloud-sdk/completion.zsh.inc' ]; then . '/Users/yoshihisakaino/google-cloud-sdk/completion.zsh.inc'; fi
-alias yolo='claude --dangerously-skip-permissions'
-alias claude="/Users/yoshihisakaino/.claude/local/claude"
+
+# Fix: Node.js OpenSSL 3.5.4 TLS 1.3 causes ECONNRESET with api.anthropic.com
+# Applied ONLY to Claude Code to avoid breaking other Node.js/Electron apps (Zoom etc.)
+alias claude='NODE_OPTIONS="--tls-max-v1.2" /Users/yoshihisakaino/.claude/local/claude'
+alias yolo='NODE_OPTIONS="--tls-max-v1.2" claude --dangerously-skip-permissions'
 export SKIP_AUTH=true
 
 # Added by LM Studio CLI (lms)
 export PATH="$PATH:/Users/yoshihisakaino/.lmstudio/bin"
 # End of LM Studio CLI section
 
+
+# bun completions
+[ -s "/Users/yoshihisakaino/.bun/_bun" ] && source "/Users/yoshihisakaino/.bun/_bun"
+
+# bun
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$BUN_INSTALL/bin:$PATH"
+export PATH="$HOME/.local/share/aquaproj-aqua/bin:$PATH"
+
+export PATH="$HOME/.local/bin:$PATH"

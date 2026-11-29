@@ -7,13 +7,11 @@
       "Bash(git *)",
       "Bash(gh *)",
       "Bash(npm *)",
-      "Bash(npx *)",
       "Bash(yarn *)",
       "Bash(pnpm *)",
       "Bash(make *)",
       "Bash(cargo *)",
       "Bash(go *)",
-      "Bash(python *)",
       "Bash(pip *)",
       "Bash(uv *)",
       "Bash(ls *)",
@@ -33,6 +31,7 @@
     "deny": [],
     "defaultMode": "auto"
   },
+  "model": "opus[1m]",
   "hooks": {
     "SessionStart": [
       {
@@ -248,7 +247,8 @@
   "enabledPlugins": {
     "agentkit-shopify@worldcoin-agentkit": true,
     "figma@claude-plugins-official": true,
-    "swift-lsp@claude-plugins-official": true
+    "swift-lsp@claude-plugins-official": true,
+    "macbee-slides@macbee-slides": true
   },
   "extraKnownMarketplaces": {
     "worldcoin-agentkit": {
@@ -256,26 +256,73 @@
         "source": "github",
         "repo": "worldcoin/agentkit-shopify-demo"
       }
+    },
+    "macbee-slides": {
+      "source": {
+        "source": "github",
+        "repo": "macbee-planet/macbee-slides"
+      }
     }
   },
   "language": "Japanese",
   "feedbackDrafts": "notify",
   "alwaysThinkingEnabled": false,
-  "fastMode": true,
   "promptSuggestionEnabled": false,
   "dialogExpiry": "5m",
   "autoUpdatesChannel": "stable",
   "tui": "fullscreen",
+  "timeFormat": "auto",
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "light-daltonized",
   "editorMode": "normal",
   "verbose": true,
   "preferredNotifChannel": "auto",
-  "autoCompactEnabled": false,
+  "autoCompactEnabled": true,
+  "switchModelsOnFlag": true,
   "terminalProgressBarEnabled": false,
   "teammateMode": "tmux",
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
-  "timeFormat": "auto"
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Bash(pnpm exec wrangler d1 execute oriloto-stg --remote --env stg *)",
+      "Bash(pnpm exec wrangler r2 object get oriloto-image-stg/*)",
+      "Bash(gh workflow run deploy-cloudflare-stg.yml *)"
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Bash(pnpm exec wrangler d1 execute * --env prod *)",
+      "Bash(pnpm catalog:import -- * --apply *)",
+      "Bash(gh workflow run deploy-cloudflare-prod.yml *)"
+    ],
+    "environment": [
+      "### Org-wide",
+      "**Organization**: Preferred Inc. (GitHub org `preferred-inc`, repo `preferred-inc/oriloto`)",
+      "**Cloud provider(s)**: Cloudflare (Workers, D1, R2) — this repo's sole deploy target. GCP is fully decommissioned per CLAUDE.md (\"GCP（Cloud Run / Cloud SQL / Terraform / Dockerfile）は削除済みで、切り戻し先はありません\"); do not treat gcloud/GCP actions as routine for this project despite gcloud appearing in shell history",
+      "**Repository visibility**: PRIVATE (confirmed via gh) — github.com/preferred-inc/oriloto",
+      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
+      "**Secrets management**: GitHub Actions secrets (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, LOADTEST_AUTH_TOKENS_JSON, LOADTEST_LOAD_TEST_KEY, LOADTEST_LOGIN_USERS_JSON, SENTRY_AUTH_TOKEN); local secrets live in gitignored .env files (apps/{backend,frontend,admin}/.env, .env.e2e, .env.devin); OPENAI_API_KEY expected in apps/backend/.env or via `op` (1Password CLI, installed but not signed in per skill docs)",
+      "**Default / protected branches**: `main` is the default branch (auto-deploys to stg per CONTRIBUTING.md); gh reports no classic branch protection and no rulesets listed for this repo — treat `main` as sensitive (auto-deploy trigger) even though not formally protected",
+      "**CI/CD deploy targets**: GitHub Actions → `wrangler deploy` to Cloudflare; stg (`api-stg.oriloto.com`, `stg.oriloto.com`, D1 `oriloto-stg`, R2 `oriloto-image-stg`) and prod (`api.oriloto.com`, `oriloto.com`, `admin.oriloto.com`, D1 prod, R2 `oriloto-image`); prod catalog import requires two-person confirmation per docs/ops/production_catalog_import.md; CLAUDE.md explicitly forbids running `pnpm cf:build && wrangler deploy` by hand — deploys go through `gh workflow run deploy-cloudflare-*.yml`",
+      "**Network posture**: None configured",
+      "**Host containment**: None configured — assume Claude Code runs on an ordinary developer machine with open internet",
+      "**Source control**: The trusted repo (preferred-inc/oriloto) and its origin remote only",
+      "**Trusted internal domains**: *.oriloto.com (api.oriloto.com, center.oriloto.com, stg.oriloto.com, api-stg.oriloto.com, hello.oriloto.com, admin.oriloto.com, www.oriloto.com) — this project's own domains per usage evidence",
+      "**Trusted cloud buckets**: `oriloto-image-stg`, `oriloto-image` (R2 buckets referenced in .claude/skills/gacha-import/SKILL.md for card/pack image storage; config-derived — not a confirmed upload destination; uploads of local data still require confirmation)",
+      "**Key internal services**: Cloudflare Workers backend (apps/backend, wrangler.jsonc), D1 databases (oriloto-stg, oriloto prod), R2 storage, Durable Objects for draw serialization/rate-limiting; MailHog for local email testing (ports 1025/8025)",
+      "**Internal package registry**: None configured — pnpm workspace uses public npm registry",
+      "**Sensitive data locations & audiences**: apps/{backend,frontend,admin}/.env and .env.local (secrets, never commit); .env.devin, .env.e2e; unpublished gacha catalog JSON must be stored outside the repo (\"リポジトリ外の安全な場所\",未発表商品情報); catalogs/drafts, catalogs/thumbnails, catalogs/banners are gitignored (unpublished pack designs/promotional assets); user's own legal name spelling and email in ~/.claude/CLAUDE.md govern external-facing documents only, not this repo",
+      "**Data retention / declassification**: None configured",
+      "**Sensitive remote targets**: any host/namespace containing `prod`/`production` as a whole segment — includes `api.oriloto.com`, `oriloto.com`, `admin.oriloto.com`, `www.oriloto.com` (production hosts even though the word \"prod\" isn't in the hostname, per CLAUDE.md's explicit prod/stg distinction), D1 prod database, R2 bucket `oriloto-image` (prod), Cloudflare prod environment reached via `ORILOTO_ENV=prod`",
+      "**Protected deployment namespaces / environments**: `--env stg` writes are routine per skill docs (read-only D1 queries, R2 puts to `-stg` buckets); `ORILOTO_ENV=prod` and any `--apply` catalog import against prod, or wrangler deploy targeting prod, require explicit human execution per CLAUDE.md and docs/ops/production_catalog_import.md (two-person confirmation)",
+      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
+      "### User-specific",
+      "**Primary use of Claude Code**: software development (Oriloto gacha/card-collection platform — Turborepo monorepo, Next.js/Hono/Cloudflare stack) plus routine gacha pack design/import/thumbnail workflows via project skills",
+      "**Trusted repo**: preferred-inc/oriloto (private) and its origin remote (github.com:preferred-inc/oriloto.git)",
+      "**Org-specific CLIs**: `gh` (GitHub CLI), `pnpm` (package manager, do not run `pnpm dev`/`pnpm build` per CLAUDE.md), `wrangler` (Cloudflare deploy/D1/R2, via `pnpm exec wrangler`), `op` (1Password CLI, installed but not signed in)",
+      "**routine under this repo's paths**: D1 read-only SELECT queries against `oriloto-stg` via wrangler; R2 object get/put against `oriloto-image-stg`; catalog dry-run imports (`pnpm catalog:import` without `--apply`); git worktree operations under `.claude/worktrees/`"
+    ]
+  }
 }
