@@ -79,6 +79,7 @@
 
 * ユーザーへ回答する直前に、以下の通知を必ず1回だけ実行すること。
 * 通知はすべての作業・テスト・Pushが終わった後に実行し、通知後に別のコマンドを実行しないこと。
+* `terminal-notifier` が無い端末（母艦の Mac mini など、改野が画面の前にいない端末）では実行しない。出先へはClaude アプリのプッシュ通知が届く。
 
 ```bash
 terminal-notifier -title "Claude Code" -subtitle "Task completed" -message "Hi👋" -sound Pop
