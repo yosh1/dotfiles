@@ -3,7 +3,7 @@
 
 Host mini
   HostName mac-mini            # ← MagicDNS 名に合わせる
-  User yoshihisakaino
+  User yosh1                   # Mac mini のユーザー名（MacBook と違う）
   ServerAliveInterval 30
   ServerAliveCountMax 4
   # 窓口端末ごとに作った鍵を使う。Mac の鍵はコピーしない
@@ -21,7 +21,7 @@ Host air
 #   ssh mini-unlock   → enter the Mac mini login password → session closes, Mac mini boots
 Host mini-unlock
   HostName 192.168.1.10        # ← Mac mini の LAN IP（ルーターで固定する）
-  User yoshihisakaino
+  User yosh1
   ProxyJump air
   IdentityFile ~/.ssh/id_ed25519
 
