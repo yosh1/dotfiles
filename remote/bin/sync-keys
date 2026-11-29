@@ -1,0 +1,16 @@
+#!/bin/zsh
+# sync-keys — add the SSH public keys registered on GitHub (github.com/<user>.keys) to authorized_keys.
+# Adds only; never removes. Run on the Mac mini after registering a new device's key on GitHub.
+#   ssh mini ~/.local/bin/sync-keys
+set -eu
+GH_USER="${GH_USER:-yosh1}"
+AK="$HOME/.ssh/authorized_keys"
+mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh" && touch "$AK" && chmod 600 "$AK"
+keys="$(curl -fsSL "https://github.com/$GH_USER.keys")"
+added=0
+while IFS= read -r k; do
+  [[ -z "$k" ]] && continue
+  body="$(print -r -- "$k" | awk '{print $2}')"
+  grep -qF -- "$body" "$AK" || { print -r -- "$k" >> "$AK"; added=$((added+1)); }
+done <<< "$keys"
+print "added $added key(s); authorized_keys now has $(grep -c . "$AK")"

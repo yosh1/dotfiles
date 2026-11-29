@@ -19,6 +19,8 @@
 | `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air を中継役にする電源設定） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
+| `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
+| `clients/setup-client.sh` | 窓口端末（WSL・Termux・Mac）を1行で設定 |
 | `companies` | 略称とディレクトリの対応（hub, pi, aio, mb, q2a, nco, v4w, pa, me） |
 | `tmux.conf` | Esc 遅延 10ms・OSC52 クリップボード・extended-keys・画面サイズ違いの端末で同時 attach |
 | `launchd/…claude-rc.plist` | `--autostart` が入れる LaunchAgent |
@@ -39,6 +41,15 @@ claude remote-control                  # 4. 初回だけ手で起動して「Ena
 Claude Code の `/config` で **Push when actions required** と **Push when Claude decides** をオンにすると、承認待ち・完了がスマホに通知される。
 
 ## 窓口端末
+
+**1行で設定**（先に Tailscale を個人 tailnet でログイン・出口ノードは None にしておく）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yosh1/dotfiles/master/remote/clients/setup-client.sh | bash -s -- <mac-mini-magicdns-name>
+```
+
+mosh・鍵の作成・GitHub への公開鍵登録（`gh` があれば）・`~/.ssh/config` の `Host mini`・Termux なら Esc/Ctrl キーの段まで入る。
+そのあと、つながる端末から `ssh mini ~/.local/bin/sync-keys` で Mac mini に新しい鍵を取り込む（GitHub の `yosh1.keys` から追加するだけで、消さない）。
 
 - **GPD Pocket4（WSL）**: `clients/ssh_config` を `~/.ssh/config` に足す → `mosh mini -- cc pi`
 - **iPad**: Tailscale ＋ Claude アプリ（入口 A）。シェルは Blink Shell か Moshi（mosh 対応）で `mosh mini -- cc pi`

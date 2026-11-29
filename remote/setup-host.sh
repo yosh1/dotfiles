@@ -41,8 +41,9 @@ ln -sf "$R/tmux.conf" ~/.tmux.conf
 mkdir -p ~/.local/bin
 ln -sf "$R/bin/cc" ~/.local/bin/cc
 ln -sf "$R/bin/rc-up" ~/.local/bin/rc-up
+ln -sf "$R/bin/sync-keys" ~/.local/bin/sync-keys
 chmod +x "$R/bin/"*
-ok "~/.tmux.conf, ~/.local/bin/{cc,rc-up}"
+ok "~/.tmux.conf, ~/.local/bin/{cc,rc-up,sync-keys}"
 
 # mosh-server / cc must be on PATH for non-interactive ssh (mosh bootstraps over ssh)
 if ! grep -q 'remote-host PATH' ~/.zshenv 2>/dev/null; then
