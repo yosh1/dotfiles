@@ -15,7 +15,16 @@ ROOT="${CC_ROOT:-$HOME/Documents/github}"
 SELF_DIR="${0:A:h}"
 LIST="${CC_COMPANIES:-$SELF_DIR/../companies}"
 TMUX_BIN="$(command -v tmux || echo /opt/homebrew/bin/tmux)"
-CLAUDE_BIN="$HOME/.local/bin/claude"
+# claude lives in different places per machine (native installer vs npm/Homebrew)
+find_claude() {
+  local p
+  for p in "${CLAUDE_BIN:-}" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+    [[ -n "$p" && -x "$p" ]] && { print -r -- "$p"; return; }
+  done
+  whence -p claude
+}
+CLAUDE_BIN="$(find_claude)"
+[[ -z "$CLAUDE_BIN" ]] && { print "claude not found"; exit 1; }
 HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
 SESSION=rc
 

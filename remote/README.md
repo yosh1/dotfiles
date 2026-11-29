@@ -47,6 +47,11 @@ Claude Code の `/config` で **Push when actions required** と **Push when Cla
 
 ## 停電・再起動のあと（UPS は使わない）
 
+**いまの構成（2026-11-29）**：Mac mini は FileVault オフ・**自動ログインをオン**。停電から戻ると `autorestart` で起動 → 自動ログイン → Tailscale と `rc-up`（LaunchAgent）まで自動で上がる。何もしなくてよい。
+自動ログインの代償：家に入った人が Mac mini を触ると中身を見られる。
+
+FileVault をオンにする場合（macOS 26 以降が必要）は、下の手順で外から解除する。
+
 母艦は Mac mini、**MacBook Air M3 を常時稼働の中継役（兼・予備）**にする。Air はバッテリーがあるので停電を越えて動き続ける。
 
 1. 停電 → Mac mini は落ちる（ルーターも落ちるので、どのみち外からはつながらない）

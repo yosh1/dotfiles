@@ -13,7 +13,15 @@ ROOT="${CC_ROOT:-$HOME/Documents/github}"
 SELF_DIR="${0:A:h}"
 LIST="${CC_COMPANIES:-$SELF_DIR/../companies}"
 TMUX_BIN="$(command -v tmux || echo /opt/homebrew/bin/tmux)"
-CLAUDE_CMD="${CC_CLAUDE_CMD:-NODE_OPTIONS=--tls-max-v1.2 $HOME/.local/bin/claude}"
+# claude lives in different places per machine (native installer vs npm/Homebrew)
+find_claude() {
+  local p
+  for p in "${CLAUDE_BIN:-}" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+    [[ -n "$p" && -x "$p" ]] && { print -r -- "$p"; return; }
+  done
+  whence -p claude
+}
+CLAUDE_CMD="${CC_CLAUDE_CMD:-NODE_OPTIONS=--tls-max-v1.2 $(find_claude)}"
 
 typeset -A DIRS
 typeset -a NAMES
