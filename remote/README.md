@@ -52,7 +52,7 @@ Claude Code の `/config` で **Push when actions required** と **Push when Cla
 
 FileVault をオンにする場合（macOS 26 以降が必要）は、下の手順で外から解除する。
 
-母艦は Mac mini、**MacBook Air M3 を常時稼働の中継役（兼・予備）**にする。Air はバッテリーがあるので停電を越えて動き続ける。
+以下は FileVault をオンにした場合の手順（MacBook Air など LAN 内の常時稼働機を踏み台にする）。2026-11-29 時点では使っていない。
 
 1. 停電 → Mac mini は落ちる（ルーターも落ちるので、どのみち外からはつながらない）
 2. 復電 → Mac mini は自動起動（`pmset autorestart 1`）して **FileVault の画面で止まる**。Tailscale はまだ動いていない
@@ -61,7 +61,7 @@ FileVault をオンにする場合（macOS 26 以降が必要）は、下の手�
 
 条件：Apple シリコン・macOS 26 以降・リモートログインがオン・**有線 LAN**・Mac mini の LAN IP をルーターで固定。Air 側は `./remote/setup-host.sh --system --jump`（ふたは開けたまま、充電の最適化をオン）。
 
-**未確認**：SSH で解除したあと、ユーザーのセッション（LaunchAgent・キーチェーン）まで上がるか。導入後にわざと再起動して確かめる。
+**未確認**：SSH で解除したあと、ユーザーのセッション（LaunchAgent・キーチェーン）まで上がるか。
 
 ## 再起動のしかた（2026-11-29 の失敗から）
 
@@ -76,7 +76,6 @@ FileVault をオンにする場合（macOS 26 以降が必要）は、下の手�
 
 ## 制約
 
-- Air のバッテリーが切れるほど長い停電のあとは、家に戻って手で起動する。
 - 計画した再起動（OS アップデートなど）は `sudo fdesetup authrestart` でも FileVault を飛ばせる。
 - Remote Control のサーバーは回線が約10分切れると終了する（公式ドキュメント）。`rc-up` が再起動する。
 - Tailscale の Standalone 版（いま入っているもの）は Tailscale SSH のサーバーになれない。macOS 標準の sshd を Tailscale の IP 越しに使う。
