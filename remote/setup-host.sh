@@ -5,6 +5,8 @@
 #   ./remote/setup-host.sh              user-level setup (no sudo)
 #   ./remote/setup-host.sh --system     also: Remote Login, sshd hardening, power, firewall (sudo)
 #   ./remote/setup-host.sh --autostart  also: start rc-up at login (LaunchAgent)
+#   ./remote/setup-host.sh --jump       MacBook Air role: always-on jump host on the home LAN
+#                                       (used to unlock the Mac mini's FileVault over SSH after a power cut)
 set -e
 
 DOTFILES="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,10 +15,16 @@ info() { printf "\033[36m[info]\033[m %s\n" "$1"; }
 warn() { printf "\033[33m[warn]\033[m %s\n" "$1"; }
 ok()   { printf "\033[32m[ok]\033[m   %s\n" "$1"; }
 
-SYSTEM=0; AUTOSTART=0
+SYSTEM=0; AUTOSTART=0; JUMP=0
 for a in "$@"; do
-  case "$a" in --system) SYSTEM=1 ;; --autostart) AUTOSTART=1 ;; esac
+  case "$a" in --system) SYSTEM=1 ;; --autostart) AUTOSTART=1 ;; --jump) JUMP=1 ;; esac
 done
+
+# FileVault can be unlocked over SSH after a restart only on Apple silicon + macOS 26+
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+if [ "$MACOS_MAJOR" -lt 26 ]; then
+  warn "macOS $MACOS_MAJOR: 再起動後の FileVault を SSH で解除できない（macOS 26 以降が必要）"
+fi
 
 # ---------- 1. packages ----------
 command -v brew >/dev/null || { warn "Homebrew がない。先に ./setup.sh"; exit 1; }
@@ -53,7 +61,7 @@ else
 fi
 [ -s ~/.ssh/authorized_keys ] && ok "authorized_keys: $(grep -c . ~/.ssh/authorized_keys) 本" \
   || warn "~/.ssh/authorized_keys が空。各窓口端末で作った公開鍵を追記する（README 参照）"
-fdesetup status | grep -q 'On' && warn "FileVault On：停電・再起動の後はログイン画面で止まり、外から入れない（README の『再起動』参照）"
+fdesetup status | grep -q "On" && info "FileVault On：再起動後は MacBook Air 経由で ssh mini-unlock して解除する（README）"
 
 # ---------- 4. system (sudo) ----------
 if [ "$SYSTEM" = 1 ]; then
@@ -75,10 +83,20 @@ EOF
   else
     warn "authorized_keys が空なのでパスワード認証の無効化は見送った"
   fi
-  # Power: never sleep on AC, wake on network, power back on after outage
-  sudo pmset -c sleep 0 disksleep 0 displaysleep 10 womp 1 tcpkeepalive 1
-  sudo pmset -a autorestart 1 2>/dev/null || true
-  ok "pmset: 電源接続時スリープなし・停電後に自動起動"
+  if [ "$JUMP" = 1 ]; then
+    # MacBook Air: keep the lid OPEN (closed lid without a display = sleep). Screen off after 2 min.
+    sudo pmset -c sleep 0 disksleep 0 displaysleep 2 womp 1 tcpkeepalive 1
+    ok "pmset: 電源接続時スリープなし（ふたは開けたまま置く）"
+    warn "システム設定 → バッテリー → 『バッテリー充電の最適化』をオンにする（つなぎっぱなし対策）"
+  else
+    # Mac mini: never sleep, wake on network, power back on after an outage
+    sudo pmset -c sleep 0 disksleep 0 displaysleep 10 womp 1 tcpkeepalive 1
+    sudo pmset -a autorestart 1 2>/dev/null || true
+    ok "pmset: スリープなし・停電後に自動起動（FileVault は MacBook Air 経由の SSH で解除）"
+    networksetup -listallhardwareports | grep -q Ethernet && \
+      route -n get default 2>/dev/null | grep -q 'interface: en0' && ok "有線 LAN（en0）が既定経路" || \
+      warn "有線 LAN を推奨（再起動直後の FileVault 解除は有線が確実）。ルーターで LAN IP を固定する"
+  fi
   # Firewall: let mosh-server receive UDP
   MOSH="$(readlink -f "$(brew --prefix mosh)/bin/mosh-server")"
   FW=/usr/libexec/ApplicationFirewall/socketfilterfw

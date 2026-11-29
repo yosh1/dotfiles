@@ -16,7 +16,7 @@
 
 | ファイル | 役割 |
 |---|---|
-| `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`） |
+| `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air を中継役にする電源設定） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
 | `companies` | 略称とディレクトリの対応（hub, pi, aio, mb, q2a, nco, v4w, pa, me） |
@@ -45,8 +45,22 @@ Claude Code の `/config` で **Push when actions required** と **Push when Cla
 - **Galaxy Fold**: Tailscale ＋ Claude アプリ。シェルは Termux（`pkg install openssh mosh`、`clients/termux.properties` を `~/.termux/` へ）
 - 鍵は端末ごとに新しく作る。Mac の秘密鍵はコピーしない。
 
+## 停電・再起動のあと（UPS は使わない）
+
+母艦は Mac mini、**MacBook Air M3 を常時稼働の中継役（兼・予備）**にする。Air はバッテリーがあるので停電を越えて動き続ける。
+
+1. 停電 → Mac mini は落ちる（ルーターも落ちるので、どのみち外からはつながらない）
+2. 復電 → Mac mini は自動起動（`pmset autorestart 1`）して **FileVault の画面で止まる**。Tailscale はまだ動いていない
+3. 外から `ssh mini-unlock`（`clients/ssh_config`：Air を踏み台にして Mac mini の LAN IP へ）→ Mac mini のログインパスワードを入れると解除され、起動が進む
+4. 解除後に `ssh mini` で入れることを確かめ、必要なら `rc-up`
+
+条件：Apple シリコン・macOS 26 以降・リモートログインがオン・**有線 LAN**・Mac mini の LAN IP をルーターで固定。Air 側は `./remote/setup-host.sh --system --jump`（ふたは開けたまま、充電の最適化をオン）。
+
+**未確認**：SSH で解除したあと、ユーザーのセッション（LaunchAgent・キーチェーン）まで上がるか。導入後にわざと再起動して確かめる。
+
 ## 制約
 
-- **FileVault が On なので、停電・再起動の後はログイン画面で止まる**（Tailscale・sshd は上がっても、ユーザーの LaunchAgent と鍵束は動かない）。OS アップデートなど計画した再起動は `sudo fdesetup authrestart` で。
+- Air のバッテリーが切れるほど長い停電のあとは、家に戻って手で起動する。
+- 計画した再起動（OS アップデートなど）は `sudo fdesetup authrestart` でも FileVault を飛ばせる。
 - Remote Control のサーバーは回線が約10分切れると終了する（公式ドキュメント）。`rc-up` が再起動する。
 - Tailscale の Standalone 版（いま入っているもの）は Tailscale SSH のサーバーになれない。macOS 標準の sshd を Tailscale の IP 越しに使う。

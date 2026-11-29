@@ -1,5 +1,5 @@
 # Client side (GPD Pocket WSL / Termux / Blink). Append to ~/.ssh/config.
-# Host name = the Mac's Tailscale MagicDNS name (check: `tailscale status` on any device).
+# HostName = Tailscale MagicDNS name (check: `tailscale status` on any device).
 
 Host mini
   HostName mac-mini            # ← MagicDNS 名に合わせる
@@ -9,12 +9,23 @@ Host mini
   # 窓口端末ごとに作った鍵を使う。Mac の鍵はコピーしない
   IdentityFile ~/.ssh/id_ed25519
 
-Host mbp
-  HostName yoshis-macbook-pro-m5   # ← 同上
+# MacBook Air: always-on jump host on the home LAN (has a battery, survives power cuts)
+Host air
+  HostName macbook-air-m3      # ← MagicDNS 名に合わせる
   User yoshihisakaino
   ServerAliveInterval 30
+  IdentityFile ~/.ssh/id_ed25519
+
+# After a power cut the Mac mini stops at the FileVault screen and Tailscale is not up yet.
+# Reach it through the Air over the LAN and unlock (macOS 26+, Remote Login on, wired LAN).
+#   ssh mini-unlock   → enter the Mac mini login password → session closes, Mac mini boots
+Host mini-unlock
+  HostName 192.168.1.10        # ← Mac mini の LAN IP（ルーターで固定する）
+  User yoshihisakaino
+  ProxyJump air
   IdentityFile ~/.ssh/id_ed25519
 
 # Usage:
 #   mosh mini -- cc pi        # 移動中・海外（回線が切れても戻る）
 #   ssh -t mini cc pi         # mosh が通らない回線（UDP 遮断の Wi-Fi など）
+#   ssh -t air cc pi          # Mac mini が止まっているときの予備
