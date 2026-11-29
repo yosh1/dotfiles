@@ -2,6 +2,8 @@
 
 macOS development environment configuration files.
 
+**This repo is public.** Never commit API keys or tokens; keep real host names / IPs in `~/.ssh/config` only.
+
 ## Structure
 
 ```
@@ -20,8 +22,9 @@ editor/           EditorConfig
 ## New Mac Setup
 
 ```bash
-# 1. Clone
-git clone https://github.com/yosh1/dotfiles.git ~/dotfiles
+# 1. Clone into the workspace, and keep ~/dotfiles as a symlink to it
+git clone https://github.com/yosh1/dotfiles.git ~/Documents/github/dotfiles
+ln -s ~/Documents/github/dotfiles ~/dotfiles
 cd ~/dotfiles
 
 # 2. Run setup script (installs Homebrew, packages, creates symlinks)
