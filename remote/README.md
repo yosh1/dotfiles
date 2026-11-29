@@ -63,6 +63,12 @@ FileVault をオンにする場合（macOS 26 以降が必要）は、下の手�
 
 **未確認**：SSH で解除したあと、ユーザーのセッション（LaunchAgent・キーチェーン）まで上がるか。導入後にわざと再起動して確かめる。
 
+## 再起動のしかた（2026-11-29 の失敗から）
+
+- 外から再起動するときは、`cc` の tmux の中で `sudo shutdown -r now`（パスワードは自分で入れる）。
+- `osascript` で loginwindow に再起動を頼む方法は使わない。アプリが終了を拒むと再起動は取り消されるのに、Tailscale などは終了してしまい、外からつながらなくなった（LAN から `open -a Tailscale` で復旧した）。
+- Tailscale の「ログイン時に起動」がオフでも上がるよう、LaunchAgent が `open -ga Tailscale` してから `rc-up` を起動する。
+
 ## キーチェーンの注意（2026-11-29 確認）
 
 `claude` と `gh` のログイン情報は macOS のキーチェーンにある。**素の `ssh mini` のシェルからは読めない**（`claude` は未ログイン、`gh` は 401 になる）。
