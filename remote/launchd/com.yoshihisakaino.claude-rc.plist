@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by remote/setup-host.sh --autostart. Starts rc-up once at login. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yoshihisakaino.claude-rc</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>sleep 20; __HOME__/.local/bin/rc-up</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/claude-rc.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/claude-rc.log</string>
+</dict>
+</plist>

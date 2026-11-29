@@ -1,0 +1,20 @@
+# Client side (GPD Pocket WSL / Termux / Blink). Append to ~/.ssh/config.
+# Host name = the Mac's Tailscale MagicDNS name (check: `tailscale status` on any device).
+
+Host mini
+  HostName mac-mini            # ← MagicDNS 名に合わせる
+  User yoshihisakaino
+  ServerAliveInterval 30
+  ServerAliveCountMax 4
+  # 窓口端末ごとに作った鍵を使う。Mac の鍵はコピーしない
+  IdentityFile ~/.ssh/id_ed25519
+
+Host mbp
+  HostName yoshis-macbook-pro-m5   # ← 同上
+  User yoshihisakaino
+  ServerAliveInterval 30
+  IdentityFile ~/.ssh/id_ed25519
+
+# Usage:
+#   mosh mini -- cc pi        # 移動中・海外（回線が切れても戻る）
+#   ssh -t mini cc pi         # mosh が通らない回線（UDP 遮断の Wi-Fi など）

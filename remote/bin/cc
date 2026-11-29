@@ -1,0 +1,68 @@
+#!/bin/zsh
+# cc — one tmux session per company, Claude Code ready inside it.
+#
+#   cc            list companies / running sessions and pick one
+#   cc pi         attach to "pi" (preferred-inc); create it + start claude if missing
+#   cc pi -s      same, but just a shell (no claude)
+#   cc ls         list running sessions
+#
+# From a client:  mosh mac-mini -- cc pi      (or: ssh -t mac-mini cc pi)
+set -u
+
+ROOT="${CC_ROOT:-$HOME/Documents/github}"
+SELF_DIR="${0:A:h}"
+LIST="${CC_COMPANIES:-$SELF_DIR/../companies}"
+TMUX_BIN="$(command -v tmux || echo /opt/homebrew/bin/tmux)"
+CLAUDE_CMD="${CC_CLAUDE_CMD:-NODE_OPTIONS=--tls-max-v1.2 $HOME/.local/bin/claude}"
+
+typeset -A DIRS
+typeset -a NAMES
+while read -r name dir _; do
+  [[ -z "$name" || "$name" == \#* ]] && continue
+  NAMES+=("$name"); DIRS[$name]="$dir"
+done < "$LIST"
+
+usage() {
+  print "usage: cc [name] [-s]   names:"
+  for n in $NAMES; do
+    local mark=" "
+    "$TMUX_BIN" has-session -t "=$n" 2>/dev/null && mark="*"
+    printf "  %s %-4s %s\n" "$mark" "$n" "${DIRS[$n]}"
+  done
+  print "  (* = running)"
+}
+
+name="${1:-}"
+shell_only=0
+[[ "${2:-}" == "-s" ]] && shell_only=1
+
+case "$name" in
+  ls) "$TMUX_BIN" ls 2>/dev/null || print "no sessions"; exit 0 ;;
+  -h|--help) usage; exit 0 ;;
+  "")
+    usage
+    printf "> "; read -r name
+    [[ -z "$name" ]] && exit 0 ;;
+esac
+
+if [[ -z "${DIRS[$name]:-}" ]]; then
+  print "unknown: $name"; usage; exit 1
+fi
+
+dir="$ROOT/${DIRS[$name]}"
+[[ "${DIRS[$name]}" == "." ]] && dir="$ROOT"
+
+if ! "$TMUX_BIN" has-session -t "=$name" 2>/dev/null; then
+  "$TMUX_BIN" new-session -d -s "$name" -n claude -c "$dir"
+  if (( ! shell_only )); then
+    # --remote-control: the same session also shows up in the Claude app (approve from phone)
+    "$TMUX_BIN" send-keys -t "=$name:claude" "$CLAUDE_CMD --remote-control 'tmux $name'" Enter
+  fi
+  "$TMUX_BIN" new-window -d -t "=$name" -n sh -c "$dir"
+fi
+
+if [[ -n "${TMUX:-}" ]]; then
+  exec "$TMUX_BIN" switch-client -t "=$name"
+else
+  exec "$TMUX_BIN" attach-session -t "=$name"
+fi

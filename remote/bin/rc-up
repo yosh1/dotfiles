@@ -1,0 +1,50 @@
+#!/bin/zsh
+# rc-up — run one `claude remote-control` server per company inside tmux session "rc".
+# Then from the Claude app (iPad / Fold / iPhone) or claude.ai/code you can open the
+# company's environment and start new sessions there — no terminal needed.
+#
+#   rc-up            start servers for every company in ../companies (skips running ones)
+#   rc-up pi mb      only these
+#   rc-up --stop     kill the "rc" tmux session (all servers)
+#   rc-up --status   show which servers are running
+#
+# Each server restarts itself if it exits (network drop, update, crash).
+set -u
+
+ROOT="${CC_ROOT:-$HOME/Documents/github}"
+SELF_DIR="${0:A:h}"
+LIST="${CC_COMPANIES:-$SELF_DIR/../companies}"
+TMUX_BIN="$(command -v tmux || echo /opt/homebrew/bin/tmux)"
+CLAUDE_BIN="$HOME/.local/bin/claude"
+HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
+SESSION=rc
+
+typeset -A DIRS
+typeset -a NAMES
+while read -r name dir _; do
+  [[ -z "$name" || "$name" == \#* ]] && continue
+  NAMES+=("$name"); DIRS[$name]="$dir"
+done < "$LIST"
+
+case "${1:-}" in
+  --stop) "$TMUX_BIN" kill-session -t "=$SESSION" 2>/dev/null && print "stopped"; exit 0 ;;
+  --status) "$TMUX_BIN" list-windows -t "=$SESSION" -F '#W' 2>/dev/null || print "not running"; exit 0 ;;
+esac
+
+targets=("$@")
+(( ${#targets} == 0 )) && targets=($NAMES)
+
+for n in $targets; do
+  if [[ -z "${DIRS[$n]:-}" ]]; then print "unknown: $n"; continue; fi
+  d="$ROOT/${DIRS[$n]}"; [[ "${DIRS[$n]}" == "." ]] && d="$ROOT"
+  if "$TMUX_BIN" list-windows -t "=$SESSION" -F '#W' 2>/dev/null | grep -qx "$n"; then
+    print "running: $n"; continue
+  fi
+  loop="while true; do NODE_OPTIONS=--tls-max-v1.2 '$CLAUDE_BIN' remote-control --spawn same-dir --name '$HOST $n' --remote-control-session-name-prefix '$n'; echo 'remote-control exited; restarting in 15s'; sleep 15; done"
+  if "$TMUX_BIN" has-session -t "=$SESSION" 2>/dev/null; then
+    "$TMUX_BIN" new-window -d -t "=$SESSION" -n "$n" -c "$d" "zsh -lc \"$loop\""
+  else
+    "$TMUX_BIN" new-session -d -s "$SESSION" -n "$n" -c "$d" "zsh -lc \"$loop\""
+  fi
+  print "started: $n ($d)"
+done

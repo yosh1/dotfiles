@@ -5,6 +5,7 @@ macOS development environment configuration files.
 ## Structure
 
 ```
+remote/           Mac host for iPad / Galaxy Fold / GPD Pocket (tmux, mosh, Remote Control) — see remote/README.md
 ghostty/          Ghostty terminal config, shaders, and custom theme
 zsh/              Zsh configuration (Prezto + pure prompt)
 starship/         Starship prompt theme (black & yellow)
@@ -42,6 +43,16 @@ curl -fsSL https://raw.githubusercontent.com/yosh1/dotfiles/master/wsl/setup.sh 
 ```
 
 Installs zsh, git, gh, tmux, mosh, starship, mise (Node LTS), Claude Code, links `wsl/.zshrc`, `wsl/.tmux.conf`, `git/.gitconfig`, `starship/starship.toml`, and generates a new SSH key for the device. Then run `gh auth login` and `claude`.
+
+## Remote access (iPad / Fold / Pocket → Mac)
+
+```bash
+./remote/setup-host.sh            # tmux / mosh / cc / rc-up
+./remote/setup-host.sh --system   # sudo: Remote Login, keys-only sshd, no sleep, firewall
+./remote/setup-host.sh --autostart
+```
+
+Details: [remote/README.md](remote/README.md)
 
 ## Manual Symlinks
 
