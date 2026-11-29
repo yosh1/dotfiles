@@ -1,10 +1,12 @@
 # short-name  directory-under-$CC_ROOT   (one per line; used by cc and rc-up)
+# Alternatives separated by | (first that exists wins), e.g. folder names differ per machine.
+# Companies whose folder is missing on this machine are skipped.
 # Session = company. Start work inside the company dir so its CLAUDE.md applies.
 hub   .
 pi    preferred-inc
 aio   aiosoken
 mb    macbee
-q2a   q2a
+q2a   q2a|q2a-inc
 nco   newcreator-org
 v4w   v4w-llc
 pa    preferred-agency

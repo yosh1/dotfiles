@@ -23,6 +23,15 @@ find_claude() {
 }
 CLAUDE_CMD="${CC_CLAUDE_CMD:-NODE_OPTIONS=--tls-max-v1.2 $(find_claude)}"
 
+# "a|b" → first existing directory under $ROOT ("." = $ROOT itself); empty if none
+resolve_dir() {
+  local alt
+  for alt in ${(s:|:)1}; do
+    [[ "$alt" == "." ]] && { print -r -- "$ROOT"; return; }
+    [[ -d "$ROOT/$alt" ]] && { print -r -- "$ROOT/$alt"; return; }
+  done
+}
+
 typeset -A DIRS
 typeset -a NAMES
 while read -r name dir _; do
@@ -35,9 +44,10 @@ usage() {
   for n in $NAMES; do
     local mark=" "
     "$TMUX_BIN" has-session -t "=$n" 2>/dev/null && mark="*"
+    [[ -z "$(resolve_dir "${DIRS[$n]}")" ]] && mark="-"
     printf "  %s %-4s %s\n" "$mark" "$n" "${DIRS[$n]}"
   done
-  print "  (* = running)"
+  print "  (* = running, - = folder missing here)"
 }
 
 name="${1:-}"
@@ -57,8 +67,8 @@ if [[ -z "${DIRS[$name]:-}" ]]; then
   print "unknown: $name"; usage; exit 1
 fi
 
-dir="$ROOT/${DIRS[$name]}"
-[[ "${DIRS[$name]}" == "." ]] && dir="$ROOT"
+dir="$(resolve_dir "${DIRS[$name]}")"
+[[ -z "$dir" ]] && { print "folder not found on this machine: ${DIRS[$name]}"; exit 1; }
 
 if ! "$TMUX_BIN" has-session -t "=$name" 2>/dev/null; then
   "$TMUX_BIN" new-session -d -s "$name" -n claude -c "$dir"

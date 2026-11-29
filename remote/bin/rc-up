@@ -28,6 +28,15 @@ CLAUDE_BIN="$(find_claude)"
 HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
 SESSION=rc
 
+# "a|b" → first existing directory under $ROOT ("." = $ROOT itself); empty if none
+resolve_dir() {
+  local alt
+  for alt in ${(s:|:)1}; do
+    [[ "$alt" == "." ]] && { print -r -- "$ROOT"; return; }
+    [[ -d "$ROOT/$alt" ]] && { print -r -- "$ROOT/$alt"; return; }
+  done
+}
+
 typeset -A DIRS
 typeset -a NAMES
 while read -r name dir _; do
@@ -45,7 +54,8 @@ targets=("$@")
 
 for n in $targets; do
   if [[ -z "${DIRS[$n]:-}" ]]; then print "unknown: $n"; continue; fi
-  d="$ROOT/${DIRS[$n]}"; [[ "${DIRS[$n]}" == "." ]] && d="$ROOT"
+  d="$(resolve_dir "${DIRS[$n]}")"
+  if [[ -z "$d" ]]; then print "skip (folder missing): $n"; continue; fi
   if "$TMUX_BIN" list-windows -t "=$SESSION" -F '#W' 2>/dev/null | grep -qx "$n"; then
     print "running: $n"; continue
   fi
