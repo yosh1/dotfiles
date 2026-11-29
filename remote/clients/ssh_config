@@ -1,8 +1,10 @@
 # Client side (GPD Pocket WSL / Termux / Blink). Append to ~/.ssh/config.
+# This repo is PUBLIC: keep real host names, IPs and tailnet names out of it.
+# Put the real values in ~/.ssh/config on each device.
 # HostName = Tailscale MagicDNS name (check: `tailscale status` on any device).
 
 Host mini
-  HostName yoshis-mac-mini-2023   # Tailscale MagicDNS（tail915a83.ts.net）
+  HostName <mac-mini-magicdns-name>   # Tailscale の MagicDNS 名（tailscale status で確認）
   User yosh1                   # Mac mini のユーザー名（MacBook と違う）
   ServerAliveInterval 30
   ServerAliveCountMax 4
@@ -20,7 +22,7 @@ Host air
 # Reach it through the Air over the LAN and unlock (macOS 26+, Remote Login on, wired LAN).
 #   ssh mini-unlock   → enter the Mac mini login password → session closes, Mac mini boots
 Host mini-unlock
-  HostName 192.168.0.69        # Mac mini の LAN IP（今は Wi-Fi・ルーターで固定する）
+  HostName <mac-mini-lan-ip>    # Mac mini の LAN IP（ルーターで固定する）
   User yosh1
   ProxyJump air
   IdentityFile ~/.ssh/id_ed25519
