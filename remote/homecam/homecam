@@ -1,0 +1,159 @@
+#!/bin/bash
+# homecam — Tapo などの RTSP カメラを Mac mini に録画する（クラウド不要）。
+#   homecam run      録画ループ（launchd から起動）。留守（away）のときだけ録る
+#   homecam home     在宅にする → 録画を止める（iPhone のショートカットから呼ぶ）
+#   homecam away     留守にする → 録画を始める
+#   homecam status   状態・録画の量・最新ファイル
+#   homecam snap     1枚だけ撮ってつながるか確かめる
+#   homecam clean    古い録画を消す（run の中でも10分ごとに動く）
+#   homecam install  ~/.local/bin へのリンク・設定ファイルの雛形・LaunchAgent の登録
+# 設定は ~/.config/homecam/env（パスワードを含むのでリポには入れない）。雛形は env.example。
+set -u
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+CONF_DIR="$HOME/.config/homecam"
+ENV_FILE="$CONF_DIR/env"
+STATE_FILE="$CONF_DIR/state"
+LABEL="com.yoshihisakaino.homecam"
+SELF_DIR="$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")" && pwd)"
+
+log() { echo "$(date '+%F %T') $*"; }
+
+load_env() {
+  [ -f "$ENV_FILE" ] || { echo "設定がない: $ENV_FILE（homecam install で雛形を作る）" >&2; exit 1; }
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  : "${CAM_HOST:?CAM_HOST が未設定}" "${CAM_USER:?CAM_USER が未設定}" "${CAM_PASS:?CAM_PASS が未設定}"
+  CAM_STREAM="${CAM_STREAM:-stream1}"
+  REC_DIR="${REC_DIR:-$HOME/homecam/rec}"
+  SEGMENT_SEC="${SEGMENT_SEC:-600}"
+  KEEP_DAYS="${KEEP_DAYS:-7}"
+  MAX_GB="${MAX_GB:-25}"
+  MIN_FREE_GB="${MIN_FREE_GB:-15}"
+  URL="rtsp://${CAM_USER}:${CAM_PASS}@${CAM_HOST}:${CAM_PORT:-554}/${CAM_STREAM}"
+}
+
+state() {
+  # ファイルが無いときは away（録る）。在宅中に録らないのはショートカットで home にして担保する
+  if [ -f "$STATE_FILE" ]; then cat "$STATE_FILE"; else echo away; fi
+}
+
+set_state() {
+  mkdir -p "$CONF_DIR"
+  echo "$1" > "$STATE_FILE"
+  log "state=$1"
+}
+
+# --- 録画 ---------------------------------------------------------------
+FF_PID=""
+FF_START=0
+NEXT_TRY=0
+
+start_ff() {
+  mkdir -p "$REC_DIR"
+  log "録画開始 ${CAM_HOST}/${CAM_STREAM}"
+  # -an: 音声は録らない / 断片化 mp4: 途中で止めても再生できる
+  ffmpeg -hide_banner -loglevel warning -nostdin \
+    -rtsp_transport tcp -timeout 10000000 -i "$URL" \
+    -map 0:v -c copy -an \
+    -f segment -segment_time "$SEGMENT_SEC" -segment_atclocktime 1 \
+    -reset_timestamps 1 -strftime 1 -segment_format mp4 \
+    -segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof \
+    "$REC_DIR/%Y%m%d-%H%M%S.mp4" &
+  FF_PID=$!
+  FF_START=$(date +%s)
+}
+
+stop_ff() {
+  [ -n "$FF_PID" ] || return 0
+  if kill -0 "$FF_PID" 2>/dev/null; then
+    log "録画停止"
+    kill -INT "$FF_PID" 2>/dev/null
+    for _ in 1 2 3 4 5 6; do kill -0 "$FF_PID" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL "$FF_PID" 2>/dev/null
+  fi
+  wait "$FF_PID" 2>/dev/null
+  FF_PID=""
+}
+
+oldest() { ls -1tr "$REC_DIR"/*.mp4 2>/dev/null | head -1; }
+used_kb() { du -sk "$REC_DIR" 2>/dev/null | awk '{print $1}'; }
+free_kb() { df -k "$REC_DIR" | awk 'NR==2{print $4}'; }
+
+clean() {
+  [ -d "$REC_DIR" ] || return 0
+  find "$REC_DIR" -name '*.mp4' -mtime +"$KEEP_DAYS" -print -delete | sed 's/^/期限切れ削除 /'
+  local max_kb=$((MAX_GB * 1024 * 1024)) min_free_kb=$((MIN_FREE_GB * 1024 * 1024)) f
+  while [ "$(used_kb)" -gt "$max_kb" ] || [ "$(free_kb)" -lt "$min_free_kb" ]; do
+    f="$(oldest)"; [ -n "$f" ] || break
+    log "容量のため削除 $(basename "$f")"; rm -f "$f"
+  done
+}
+
+run() {
+  load_env
+  trap 'stop_ff; exit 0' TERM INT
+  local last_clean=0 now
+  log "homecam 起動（state=$(state)）"
+  while :; do
+    now=$(date +%s)
+    if [ $((now - last_clean)) -ge 600 ]; then clean; last_clean=$now; fi
+    if [ "$(state)" = away ]; then
+      if [ -n "$FF_PID" ] && ! kill -0 "$FF_PID" 2>/dev/null; then
+        wait "$FF_PID" 2>/dev/null; FF_PID=""
+        # すぐ落ちたならカメラに届いていない → 30秒あけて再接続（ログを埋めない）
+        if [ $((now - FF_START)) -lt 15 ]; then NEXT_TRY=$((now + 30)); fi
+        log "ffmpeg 終了（カメラ切断？）→ 再接続"
+      fi
+      if [ -z "$FF_PID" ] && [ "$now" -ge "$NEXT_TRY" ]; then start_ff; fi
+    else
+      stop_ff; NEXT_TRY=0
+    fi
+    # sleep を wait で待つ: TERM の trap がすぐ動く
+    sleep 2 & wait $!
+  done
+}
+
+# --- その他 -------------------------------------------------------------
+status() {
+  load_env
+  echo "state:   $(state)"
+  if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then echo "launchd: 登録済み"; else echo "launchd: 未登録"; fi
+  if pgrep -f "rtsp://.*@${CAM_HOST}" >/dev/null; then echo "ffmpeg:  録画中"; else echo "ffmpeg:  停止"; fi
+  local n; n=$(ls -1 "$REC_DIR"/*.mp4 2>/dev/null | wc -l | tr -d ' ')
+  echo "録画:    ${n} 本 / $(du -sh "$REC_DIR" 2>/dev/null | awk '{print $1}') （上限 ${MAX_GB}GB・${KEEP_DAYS}日）"
+  echo "最新:    $(ls -1t "$REC_DIR"/*.mp4 2>/dev/null | head -1)"
+  echo "空き:    $(( $(free_kb) / 1024 / 1024 ))GB"
+}
+
+snap() {
+  load_env
+  local out="$HOME/homecam/snapshot.jpg"
+  mkdir -p "$(dirname "$out")"
+  ffmpeg -hide_banner -loglevel error -nostdin -rtsp_transport tcp -timeout 10000000 \
+    -i "$URL" -frames:v 1 -y "$out" && echo "OK: $out"
+}
+
+install() {
+  mkdir -p "$HOME/.local/bin" "$CONF_DIR" "$HOME/Library/LaunchAgents" "$HOME/homecam/rec"
+  ln -sf "$SELF_DIR/homecam" "$HOME/.local/bin/homecam"
+  if [ ! -f "$ENV_FILE" ]; then
+    cp "$SELF_DIR/env.example" "$ENV_FILE"; chmod 600 "$ENV_FILE"
+    echo "雛形を作った: $ENV_FILE（CAM_HOST・CAM_USER・CAM_PASS を書いてから、もう一度 install）"
+    return 0
+  fi
+  local plist="$HOME/Library/LaunchAgents/$LABEL.plist"
+  sed "s#__HOME__#$HOME#g" "$SELF_DIR/$LABEL.plist" > "$plist"
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
+  launchctl bootstrap "gui/$(id -u)" "$plist" && echo "LaunchAgent を登録: $plist（ログ ~/homecam/homecam.log）"
+}
+
+case "${1:-}" in
+  run) run ;;
+  home|away) set_state "$1" ;;
+  status) status ;;
+  snap) snap ;;
+  clean) load_env; clean ;;
+  install) install ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
