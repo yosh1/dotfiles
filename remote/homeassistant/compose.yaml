@@ -1,0 +1,12 @@
+# Home Assistant on the Mac mini (OrbStack). Start: docker compose up -d (from this directory)
+# Config lives outside the repo at ~/homeassistant/config (contains tokens/secrets).
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    network_mode: host          # OrbStack: published on the Mac's :8123
+    volumes:
+      - ${HOME}/homeassistant/config:/config
+    environment:
+      - TZ=Asia/Tokyo
+    restart: unless-stopped

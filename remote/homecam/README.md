@@ -1,11 +1,12 @@
 # homecam — 家のカメラを Mac mini に録画する（クラウド料金なし）
 
 Tapo C210 などの RTSP カメラの映像を、母艦の Mac mini に10分ごとのファイルで保存する。
-**留守（away）のときだけ録画する。** 在宅かどうかは iPhone のショートカットで切り替える。
+**留守（away）のときだけ録画する。** 在宅かどうかは Home Assistant の `zone.home`（家にいる人数）で決める（`../homeassistant/`）。
+HA に届かないときは `homecam home` / `away` で書いた値を使う。
 
 ```
 カメラ ──RTSP(LAN)──▶ Mac mini: homecam run（LaunchAgent）──▶ ~/homecam/rec/YYYYMMDD-HHMMSS.mp4
-iPhone ショートカット ──ssh(Tailscale)──▶ homecam home / away
+iPhone の HA アプリ（位置情報）──▶ Home Assistant の zone.home ◀──2秒ごとに確認── homecam run
 ```
 
 | ファイル | 役割 |
@@ -41,17 +42,8 @@ iPhone ショートカット ──ssh(Tailscale)──▶ homecam home / away
    homecam install                                               # 2回目: LaunchAgent を登録
    homecam status
    ```
-4. **iPhone のショートカット**：在宅のときに録画を止める。
-   1. ショートカット → 設定 → 詳細 で「SSH キー」を作り、公開鍵を Mac mini の `~/.ssh/authorized_keys` に足す。
-      - `sync-keys` は GitHub の鍵しか取り込まないので、ここは手で足す。
-   2. オートメーション → 「**帰宅したとき**」 → 「スクリプトを SSH 経由で実行」を設定する。
-      - ホスト：Mac mini の Tailscale IP
-      - ユーザー：`yosh1`
-      - 認証：SSH キー
-      - スクリプト：`~/.local/bin/homecam home`
-      - 「すぐに実行」を選ぶ。
-   3. 同じように「**出発したとき**」→ `~/.local/bin/homecam away` を設定する。
-   4. iPhone の Tailscale は「VPN On Demand」をオンにしておく。オフだと、出先から ssh が届かない。
+4. **在宅の判定**：`~/.config/homecam/env` に `HA_URL` と `HA_TOKEN_FILE` を書く（`env.example` の末尾）。iPhone に Home Assistant の公式アプリを入れ、位置情報を「常に」にすると、家にいる人数が `zone.home` に出る。
+   - HA を使わないなら、iPhone のショートカット（帰宅したとき／出発したとき）から ssh で `~/.local/bin/homecam home` / `away` を呼ぶ。SSH キーは Mac mini の `~/.ssh/authorized_keys` に手で足す。
 
 ## 録画を見る
 - **Mac から**：`ssh mini` でログインして `ls ~/homecam/rec` で一覧を見る。手元に持ってくるなら `scp mini:homecam/rec/<ファイル名>.mp4 .`。

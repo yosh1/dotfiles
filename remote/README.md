@@ -27,6 +27,7 @@
 | `clients/ssh_config` | 窓口端末の `~/.ssh/config` に足す分 |
 | `clients/termux.properties` | Fold の Termux に Esc/Ctrl/Tab/矢印キーの段を出す |
 | `homecam/` | 家のカメラ（Tapo の RTSP）を Mac mini に録画する。留守のときだけ録り、iPhone のショートカットで在宅/留守を切り替える（`homecam/README.md`） |
+| `homeassistant/` | Home Assistant（OrbStack）。MCP で me/ の Claude Code から家電を操作し、在宅の判定を homecam に渡す（`homeassistant/README.md`） |
 
 ## 母艦のセットアップ
 

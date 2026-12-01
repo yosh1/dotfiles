@@ -1,8 +1,9 @@
 #!/bin/bash
 # homecam — Tapo などの RTSP カメラを Mac mini に録画する（クラウド不要）。
 #   homecam run      録画ループ（launchd から起動）。留守（away）のときだけ録る
-#   homecam home     在宅にする → 録画を止める（iPhone のショートカットから呼ぶ）
+#   homecam home     在宅にする → 録画を止める（Home Assistant を使わないときの手動切替）
 #   homecam away     留守にする → 録画を始める
+# HA_URL を設定すると、Home Assistant の zone.home（在宅人数）で自動判定する（届かないときは home/away の値）
 #   homecam status   状態・録画の量・最新ファイル
 #   homecam snap     1枚だけ撮ってつながるか確かめる
 #   homecam clean    古い録画を消す（run の中でも10分ごとに動く）
@@ -33,10 +34,25 @@ load_env() {
   URL="rtsp://${CAM_USER}:${CAM_PASS}@${CAM_HOST}:${CAM_PORT:-554}/${CAM_STREAM}"
 }
 
-state() {
-  # ファイルが無いときは away（録る）。在宅中に録らないのはショートカットで home にして担保する
+file_state() {
+  # ファイルが無いときは away（録る）
   if [ -f "$STATE_FILE" ]; then cat "$STATE_FILE"; else echo away; fi
 }
+
+# Home Assistant の zone.home（家にいる人数）で決める。HA_URL が無い・届かないときは state ファイル
+HA_CACHE=""; HA_CACHE_AT=0
+ha_state() {
+  [ -n "${HA_URL:-}" ] && [ -r "${HA_TOKEN_FILE:-}" ] || return 1
+  local now n; now=$(date +%s)
+  if [ $((now - HA_CACHE_AT)) -lt 10 ] && [ -n "$HA_CACHE" ]; then echo "$HA_CACHE"; return 0; fi
+  n=$(curl -sf -m 3 -H "Authorization: Bearer $(cat "$HA_TOKEN_FILE")" "$HA_URL/api/states/zone.home" \
+      | python3 -c 'import sys,json;print(json.load(sys.stdin)["state"])' 2>/dev/null) || return 1
+  case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  if [ "$n" -gt 0 ]; then HA_CACHE=home; else HA_CACHE=away; fi
+  HA_CACHE_AT=$now; echo "$HA_CACHE"
+}
+
+state() { ha_state || file_state; }
 
 set_state() {
   mkdir -p "$CONF_DIR"
@@ -117,7 +133,7 @@ run() {
 # --- その他 -------------------------------------------------------------
 status() {
   load_env
-  echo "state:   $(state)"
+  if ha_state >/dev/null; then echo "state:   $(state)（Home Assistant の在宅人数で判定）"; else echo "state:   $(file_state)（state ファイル）"; fi
   if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then echo "launchd: 登録済み"; else echo "launchd: 未登録"; fi
   if pgrep -f "rtsp://.*@${CAM_HOST}" >/dev/null; then echo "ffmpeg:  録画中"; else echo "ffmpeg:  停止"; fi
   local n; n=$(ls -1 "$REC_DIR"/*.mp4 2>/dev/null | wc -l | tr -d ' ')
@@ -155,5 +171,5 @@ case "${1:-}" in
   snap) snap ;;
   clean) load_env; clean ;;
   install) install ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
