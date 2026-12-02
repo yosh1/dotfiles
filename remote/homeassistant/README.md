@@ -24,7 +24,7 @@ docker logs -f homeassistant         # ログ
   claude mcp add --transport http -s local home-assistant http://localhost:8123/api/mcp \
     --header "Authorization: Bearer $(cat ~/homeassistant/.llat)"
   ```
-- Claude が触れるのは、HA で「**音声アシスタントに公開**」したエンティティだけ（設定 → 音声アシスタント → 公開）。鍵など、勝手に動かされたくないものは公開しない。
+- MCP は「All LLM APIs」で作られ、`call_action` も出ている。**公開設定だけで操作を制限できるとは考えない。** 鍵をつなぐ前に Assist だけに絞り、動作を確かめる。
 
 ## 秘密情報の置き場所（リポには入れない）
 | もの | 場所 |
