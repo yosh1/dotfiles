@@ -17,7 +17,7 @@
 
 * メールの検索・確認：Gmail MCP
 * 予定・空き時間の確認：Google Calendar MCP
-* タスクの確認・登録・更新：**会社ごとに置き場が違う**。プリファード・Macbee・V4W・プリファードエージェンシー・Q2A・ニュークリエイター・オルグは各リポジトリの `TODO.md`（git）。Todoist MCP を使うのは AIO総研と改野個人（`me/`）だけ（正本は `~/Documents/github/CLAUDE.md` の表）
+* タスクの確認・登録・更新：**会社ごとに置き場が違う**。プリファード・AIO総研・Macbee・V4W・プリファードエージェンシー・Q2A・ニュークリエイター・オルグは各リポジトリの `TODO.md`（git）。Todoist MCP を使うのは改野個人（`me/`）だけ（正本は `~/Documents/github/CLAUDE.md` の表）
 * GitHubのIssue・PR・Actions・リポジトリ操作：GitHub CLI（`gh`）
 * ローカルの履歴・差分・コミット操作：`git`
 
@@ -48,32 +48,30 @@
 * ファイル名は内容が分かるkebab-caseにすること。
 * APIキー、認証情報、メール本文などの機密情報は保存しないこと。
 
-# Slack MCP（複数ワークスペース）
+# Slack（multi-mcp に一本化・2026-12-09）
 
-* ワークスペースごとにMCPサーバーを分けている。投稿先を取り違えないこと。
+* Slack は **`mcp__multi-mcp__*` だけを使う**（改野の自作 `me/dev/multi-mcp`）。会社ごとの slack-mcp-server（`mcp__slack-<ws>__*`）5本は 2026-12-09 に外した（改野指示）。
+* ワークスペースは引数の `account`（または `contexts`）で指定する。**投稿先を取り違えないこと。**
 
-| サーバー | ワークスペース | Team ID | App ID |
+| account | ワークスペース | Team ID | context |
 |---|---|---|---|
-| `mcp__slack-preferred-inc__*` | Preferred Inc. | `T048CC53BCY` | `A0C32RYC04E` |
-| `mcp__slack-q2a-inc__*` | Q2A Inc. | `T4U6W8M6K` | `A0C3Z5Z327J` |
-| `mcp__slack-aiosoken__*` | AIO総研株式会社 | `T09BZN2PF7W` | `A0C38EZDP6Y` |
-| `mcp__slack-macbee__*` | Macbee Planet（Enterprise Grid・改野は社外CAIO） | `T014J1MRAGN` | `A0C88TPBD0X` |
-| `mcp__slack-newcreator-org__*` | 特定非営利活動法人ニュークリエイター・オルグ（newCreator.org） | `TL6ETC1K2` | `A0CF7RZHLGH` |
+| `slack-preferred` | Preferred Inc. | `T048CC53BCY` | `preferred` |
+| `slack-q2a` | Q2A Inc. | `T4U6W8M6K` | `q2a` |
+| `slack-aiosoken` | AIO総研株式会社 | `T09BZN2PF7W` | `aiosoken` |
+| `slack-macbee` | Macbee Planet（Enterprise Grid・改野は社外CAIO） | `T014J1MRAGN` | `macbee` |
+| `slack-newcreator-org` | 特定非営利活動法人ニュークリエイター・オルグ | `TL6ETC1K2` | `newcreator-org` |
 
-* **投稿はデフォルト無効（読み取り専用）。** 有効化は各envの `SLACK_MCP_ADD_MESSAGE_TOOL`。
-* 依頼内容からワークスペースを特定し、曖昧なら確認してから実行すること。
-* 既存の `mcp__claude_ai_Slack__*`（claude.aiコネクタ）とツールが重複する。上記のサーバーを優先。
+* 使い分け: 検索 `slack_search`／チャンネルを読む `slack_read_channel`／スレッド `slack_get_thread`／参加中の一覧 `slack_list_channels`（`include_dms: true` で DM・グループ DM も）／ユーザー ID `slack_users_search`／投稿 `slack_post`。
+* **投稿は既定で無効。** 許可するチャンネル ID を `~/.config/multi-mcp/config.yaml` の各 account の `metadata.post_channels` にカンマ区切りで書く（変更後は `/mcp` で multi-mcp を再接続）。2026-12-09 時点: aiosoken は `#cl_nextstan`・`#ext_右腕ダイレクト`、macbee は `#pj-れじゅもん`・`#group-data-management` ほか計3つ。`slack_post` は手元の stdio 版だけにあり、Cloudflare Workers 版には無い。
+* 投稿は取り消せない。宛先・本文を改野が確認してから呼ぶ。`account` は必ず明示する。
+* 既存の `mcp__claude_ai_Slack__*`（claude.ai コネクタ）は Preferred Inc. の改野アカウントにつながっている。AIO総研など他社には使えない。
 
 構成の理由（変更前に確認すること）:
 
-* Slack公式ホスト版 `https://mcp.slack.com/mcp` は1アカウント1ワークスペース。
-  team_id指定手段がなく、Claude CodeはMCPサーバーをURLで重複排除するため複数登録は不可。
-* `@modelcontextprotocol/server-slack` はアーカイブ済み。
-  未修正のCVE-2025-34072（CVSS 9.3）があり使用しないこと。
-* 採用: korotovsky/slack-mcp-server をstdioでワークスペースごとに1プロセス起動。
-* トークンはUser OAuth（`xoxp`）。Bot token（`xoxb`）は `search.messages` を呼べず検索不可。
-
-設定・再登録手順・トークン検証: `~/slack-mcp-setup/README.md`
+* トークンは User OAuth（`xoxp`）。`~/slack-mcp-setup/<ws>.env` に置き、multi-mcp が `env_file` で読む。Bot token（`xoxb`）は `search.messages` を呼べず検索不可。
+* Slack 公式ホスト版 `https://mcp.slack.com/mcp` は1アカウント1ワークスペースで、Claude Code は URL で重複排除するため複数登録できない。
+* `@modelcontextprotocol/server-slack` はアーカイブ済み。未修正の CVE-2025-34072（CVSS 9.3）があり使用しないこと。
+* korotovsky/slack-mcp-server を会社ごとに5本立てていたが、ツール数が多く、トークンも multi-mcp と二重に使っていたので一本化した。再登録手順とトークン検証は `~/slack-mcp-setup/README.md`。
 
 # 完了通知
 
