@@ -19,6 +19,7 @@ iPhone / Fold / iPad
 | `login-core.mjs` | ログイン入力の本体 |
 | `op-login-mcp.mjs` | MCP `op-login`（`login_candidates`・`login_fill`）。依存なしの stdio サーバー |
 | `op-login.mjs` | 同じことを手で試す CLI（`~/.local/bin/op-login`） |
+| `op-shim.sh` | `~/.local/bin/op` にリンク。Claude の中（`CLAUDECODE=1`）の読み取り（item get/list・read・inject・run・vault list・whoami）だけ、会社のサービスアカウントで動かす。書き込みと人の操作は本物の `op`（本人のログイン）へ渡す。`OP_AGENT_USE_DESKTOP=1` で本人のログインを強制 |
 | `move-private.py` | 1回だけ使った移行スクリプト（Private のログインを Claude Agent 金庫へ移動） |
 
 ## 会社の表
