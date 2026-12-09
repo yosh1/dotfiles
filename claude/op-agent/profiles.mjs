@@ -9,18 +9,27 @@ export const ACCOUNT = "my.1password.com";
 
 // vaults: サービスアカウントに読み取りだけを許す金庫。空なら op-login は使えない（ブラウザ操作だけ）。
 export const PROFILES = {
-  // 改野個人（me/ など）は全部の金庫を読む（2026-12-10 改野指示）。会社のセッションは自社の金庫だけ
+  // 改野個人（me/ など）は全部の金庫を読む（2026-12-10 改野指示。Private はサービスアカウントが読めない仕様）。会社のセッションは自社の金庫だけ
   me: {
     port: 9333,
     vaults: [
-      "Claude Agent", "Preferred Inc.", "AIO総研", "AIO総研｜管理者", "Macbee Planet Inc.",
-      "newCreator Inc.", "newCreator.org", "newCreator.org｜日本数学検定協会", "Archive｜XTEM（売却済）",
+      "Claude Agent", "Preferred Inc.", "Preferred Inc.｜IT", "Preferred Inc.｜Slow Rush Coffee",
+      "Preferred Inc.｜みやび不動産", "Preferred Inc.｜[Ext] CORES", "Preferred Inc.｜[Ext] Sazae", "Preferred Inc.｜管理者",
+      "AIO総研", "AIO総研｜管理者", "Macbee Planet Inc.", "Q2A Inc.", "newCreator Inc.",
+      "newCreator.org", "newCreator.org｜日本数学検定協会", "Archive｜XTEM（売却済）",
     ],
   },
-  "preferred-inc": { port: 9341, vaults: ["Preferred Inc."] },
-  aiosoken: { port: 9342, vaults: ["AIO総研"] }, // 「AIO総研｜管理者」は入れない
+  // 「｜管理者」の金庫は会社のセッションには入れない
+  "preferred-inc": {
+    port: 9341,
+    vaults: [
+      "Preferred Inc.", "Preferred Inc.｜IT", "Preferred Inc.｜Slow Rush Coffee", "Preferred Inc.｜みやび不動産",
+      "Preferred Inc.｜[Ext] CORES", "Preferred Inc.｜[Ext] Sazae",
+    ],
+  },
+  aiosoken: { port: 9342, vaults: ["AIO総研"] },
   macbee: { port: 9343, vaults: ["Macbee Planet Inc."] },
-  q2a: { port: 9344, vaults: ["newCreator Inc."] }, // Q2A（旧 株式会社ニュークリエイター）
+  q2a: { port: 9344, vaults: ["Q2A Inc.", "newCreator Inc."] }, // Q2A（旧 株式会社ニュークリエイター）
   "newcreator-org": { port: 9345, vaults: ["newCreator.org", "newCreator.org｜日本数学検定協会"] },
   "v4w-llc": { port: 9346, vaults: [] },
   "preferred-agency": { port: 9347, vaults: [] },
