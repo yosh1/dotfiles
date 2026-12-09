@@ -1,47 +1,62 @@
-# op-agent: Playwright MCP ＋ 1Password の自動ログイン
+# op-agent: Playwright MCP ＋ 1Password の自動ログイン（会社別・出先から使える）
 
-承認なしでブラウザ操作とログインを行うための構成（2026-12-10）。
+承認なしでブラウザ操作とログインを行う構成（2026-12-10）。母艦の Mac mini に入れて、出先からは Claude アプリ（Remote Control）で指示し、画面が要るときは Sill で見る。MacBook Pro にも同じものを入れる。
 
-## 構成
+```
+iPhone / Fold / iPad
+  ├─ Claude アプリ（Remote Control）──▶ Mac mini の Claude Code（会社ごと）
+  │                                        ├─ Playwright MCP ─▶ 常駐 Chrome（会社ごとのプロフィール・ポート）
+  │                                        └─ op-login MCP ─▶ 1Password（会社ごとのサービスアカウント。Touch ID 不要）
+  └─ Sill ──▶ Mac mini の画面（CAPTCHA・SMS コードなど人の手が要るときだけ）
+```
 
-| 部品 | 役割 |
+## 部品
+
+| ファイル | 役割 |
 |---|---|
-| `playwright-mcp.sh` | Claude Code の MCP `playwright` の起動コマンド。専用プロフィール `~/.playwright-mcp-profile` の Chrome を CDP（`127.0.0.1:9333`）付きで1つだけ常駐させ、`@playwright/mcp@0.0.86` をそこにつなぐ |
-| `op-login.mjs` | `~/.local/bin/op-login` にリンク。常駐 Chrome の今のページに、1Password のログインを入れる |
-| `sync-private.py` | 1Password の `Private` 金庫のログインを `Claude Agent` 金庫にコピーして揃える |
+| `profiles.mjs` | 会社の決め方と、会社ごとのポート・プロフィール・金庫の表。Claude Code を起動したディレクトリ（`~/Documents/github/<会社>/`）で決まる。会社でなければ `me` |
+| `playwright-mcp.sh` | MCP `playwright` の起動コマンド。会社の Chrome（`~/.playwright-mcp-profiles/<会社>`）を CDP 付きで1つだけ常駐させ、`@playwright/mcp@0.0.86` をつなぐ |
+| `login-core.mjs` | ログイン入力の本体 |
+| `op-login-mcp.mjs` | MCP `op-login`（`login_candidates`・`login_fill`）。依存なしの stdio サーバー |
+| `op-login.mjs` | 同じことを手で試す CLI（`~/.local/bin/op-login`） |
+| `move-private.py` | 1回だけ使った移行スクリプト（Private のログインを Claude Agent 金庫へ移動） |
+
+## 会社の表
+
+| 会社 | ポート | 金庫（サービスアカウントが読むだけ） |
+|---|---|---|
+| me（改野個人・その他） | 9333 | Claude Agent |
+| preferred-inc | 9341 | Preferred Inc. |
+| aiosoken | 9342 | AIO総研（「AIO総研｜管理者」は入れない） |
+| macbee | 9343 | Macbee Planet Inc.（my.1password.com 側の共有金庫） |
+| q2a（Mac mini は `q2a-inc`） | 9344 | newCreator Inc. |
+| newcreator-org | 9345 | newCreator.org、newCreator.org｜日本数学検定協会 |
+| v4w-llc | 9346 | なし（ブラウザ操作だけ） |
+| preferred-agency | 9347 | なし |
 
 ## 1Password 側
 
-* アカウント `my.1password.com`（Families）に金庫 **Claude Agent** を作った。
-* サービスアカウント **Claude Code Playwright** は、この金庫を読むだけ（`read_items`）。トークンは macOS キーチェーン（サービス名 `op-sa-claude-playwright`）にだけ置く。ファイル・環境変数・リポには置かない。
-* サービスアカウントは Private 金庫を読めない（1Password の仕様）。そのため Private のログインを全件コピーした（2026-12-10 改野判断）。
-* 読み取りの上限は1時間1,000回（Families）。`op-login` は項目一覧を10分キャッシュし（`~/.cache/op-agent/index.json`。ID・名前・URL だけ）、1回の入力で読むのは1件だけ。
-
-## 同期
-
-コピーは Private を変えても自動では追従しない。パスワードを変えたら、改野の Mac で次を実行する（1Password アプリの承認が要る）。
-
-```bash
-python3 -I ~/Documents/github/dotfiles/claude/op-agent/sync-private.py
-```
-
-* 更新されたものは作り直し、Private から消えたものはコピーも消す。対応表は `~/.config/op-agent/map.json`（値は入れない）。
-* 添付ファイルとパスキーはコピーされない。
-* 並列数は `OP_AGENT_WORKERS`（既定3）。上げると 409 Conflict が増える。
+* アカウントは `my.1password.com`（Families）。
+* **サービスアカウントは端末×会社ごと**に作った（例「Claude Code preferred-inc (MacBook Pro)」）。端末をなくしたら、その端末の分だけ 1Password.com で取り消せる。権限は `read_items` だけ。
+* トークンは各端末の macOS キーチェーンだけに置く（サービス名 `op-sa-claude-<会社>`）。ファイル・環境変数・リポには置かない。
+* サービスアカウントは Private 金庫を読めない（仕様）。そのため **Private のログインを「Claude Agent」金庫へ移動した**（2026-12-10 改野判断。コピーは重複とずれが出るのでやめた）。自動入力・アプリ・スマホはこれまでどおり使える。新しいログインは Claude Agent 金庫に保存すると Claude も使える。
+  * 「Google でサインイン」など SSO 型の項目は CLI で移動できず Private に残っている（パスワードを持たないので支障なし）。
+* 読み取りの上限は1時間1,000回（Families）。項目一覧は10分キャッシュ（`~/.cache/op-agent/index-<会社>.json`。ID・名前・URL・伏せた ID だけ）。1回の入力で読むのは1件。
 
 ## 安全のための決まり
 
-* `op-login` は**ページのドメインと項目の URL の登録ドメインが一致するときだけ**入れる（`--item` を指定しても同じ）。偽サイトに誘導されても入れない。
-* 値は標準出力に出さないので、Claude の会話に入らない。
+* **ページの登録ドメインと項目の URL が一致するときだけ**入れる（`item` を指定しても同じ）。偽サイトに誘導されても入れない。
+* 値は返さないので、Claude の会話に入らない。候補には ID の一部だけ（`ac***@pref.co.jp`）を出す。
 * CDP ポートは 127.0.0.1 だけで待ち受ける。ただし同じ Mac のプロセスからはログイン済みの Chrome を操作できる。
 
-## 初回セットアップ（別の Mac）
+## セットアップ（端末ごと）
 
 ```bash
 cd ~/Documents/github/dotfiles/claude/op-agent && npm install
 ln -sf "$PWD/op-login.mjs" ~/.local/bin/op-login
 claude mcp add playwright -s user -- "$PWD/playwright-mcp.sh"
-# サービスアカウントのトークンをキーチェーンへ（画面に出さない）
-TOKEN=$(op service-account create "Claude Code Playwright" --account my.1password.com --vault "Claude Agent:read_items" --raw) \
-  && security add-generic-password -U -a "$USER" -s op-sa-claude-playwright -w "$TOKEN"; unset TOKEN
+claude mcp add op-login   -s user -- node "$PWD/op-login-mcp.mjs"
+# settings.json の permissions.allow に mcp__playwright と mcp__op-login（dotfiles で共有済み）
 ```
+
+サービスアカウントは、1Password アプリでサインインできる端末（MacBook Pro）で作り、トークンを画面に出さずに対象の端末のキーチェーンへ入れる（Mac mini へは ssh の標準入力で渡した）。

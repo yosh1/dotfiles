@@ -106,10 +106,12 @@ terminal-notifier -title "Claude Code" -subtitle "Task completed" -message "Hi�
 
 # ブラウザ操作と自動ログイン（2026-12-10）
 
-* ブラウザ操作は **Playwright MCP（`mcp__playwright__*`）** を使う。Claude in Chrome は使わない（既定で無効）。Chrome は専用プロフィール（`~/.playwright-mcp-profile`）で常駐し、複数セッションで共有する。
-* ログイン画面が出たら **`op-login`**（Bash）で入れる。1Password「Claude Agent」金庫（Private のログインのコピー）から、**今のページのドメインに合う項目だけ**を入れる。値は出力されない。
-  * `op-login --list` 候補を見る／`op-login` ID・パスワードを入れる／`op-login --item <id>` 候補が複数のとき／`op-login --otp` ワンタイムコード／`--submit` で Enter まで。
-  * ID とパスワードが別画面のサイトは、次へ進んでからもう一度 `op-login`。
-* **パスワードを会話・ファイル・コマンド引数に書かない。** `op item get --reveal` を直接呼ばない。
+* ブラウザ操作は **Playwright MCP（`mcp__playwright__*`）** を使う。Claude in Chrome は使わない（既定で無効）。
+* Chrome は**会社ごとに別プロフィール・別ポートで常駐**する（起動したディレクトリで決まる。`me/`・`dotfiles/` などは改野個人）。会社をまたいでログイン状態は混ざらない。
+* ログイン画面では **`mcp__op-login__login_fill`** を使う。その会社の 1Password 金庫（改野個人は「Claude Agent」）から、**今のページのドメインに合う項目だけ**を入れる。値は返らない。
+  * 候補が複数なら `login_candidates` で見て `item` に id を渡す／ワンタイムコードは `otp: true`／Enter まで押すなら `submit: true`。
+  * ID とパスワードが別画面のサイトは、次へ進んでからもう一度呼ぶ。
+  * CAPTCHA・SMS/メールの認証コード・新しい端末の確認は自動では通らない。改野に頼む（出先なら Sill で Mac mini の画面を開いてもらう）。
+* **パスワードを会話・ファイル・コマンド引数に書かない。** `op item get --reveal` やサービスアカウントのトークンを直接使わない。
 * 購入・送金・投稿・削除など取り消せない操作は、ログインできても依頼の範囲でだけ行う。
-* 仕組みと同期のしかたは `dotfiles/claude/op-agent/README.md`。
+* 仕組みは `dotfiles/claude/op-agent/README.md`。

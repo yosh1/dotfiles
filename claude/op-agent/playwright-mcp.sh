@@ -1,11 +1,14 @@
 #!/bin/bash
-# Playwright MCP の起動。専用プロフィールの Chrome を1つだけ常駐させ（CDP: 127.0.0.1:9333）、
-# MCP と op-login の両方がそこにつなぐ。複数の Claude セッションから同時に使ってもプロフィールが衝突しない。
+# Playwright MCP の起動。Claude Code を起動したディレクトリで会社を決め（profiles.mjs）、
+# その会社専用プロフィールの Chrome を1つだけ常駐させて（CDP: 127.0.0.1:<会社のポート>）、MCP をそこにつなぐ。
+# 同じ会社の複数セッションは同じ Chrome を共有し、会社をまたいではログイン状態が混ざらない。
 set -euo pipefail
-PORT="${OP_AGENT_CDP_PORT:-9333}"
-PROFILE="$HOME/.playwright-mcp-profile"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 MCP_VERSION="0.0.86"
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+read -r COMPANY PORT PROFILE < <(node "$DIR/profiles.mjs" "$PWD")
+mkdir -p "$PROFILE" "$HOME/.playwright-mcp-output/$COMPANY"
 
 up() { curl -fsS "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1; }
 
@@ -20,4 +23,4 @@ if ! up; then
 fi
 
 exec npx -y "@playwright/mcp@$MCP_VERSION" --cdp-endpoint "http://127.0.0.1:$PORT" \
-  --output-dir "$HOME/.playwright-mcp-output"
+  --output-dir "$HOME/.playwright-mcp-output/$COMPANY"
