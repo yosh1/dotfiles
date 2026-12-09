@@ -106,7 +106,7 @@ terminal-notifier -title "Claude Code" -subtitle "Task completed" -message "Hi�
 
 # ブラウザ操作と自動ログイン（2026-12-10）
 
-* ブラウザ操作は **Playwright MCP（`mcp__playwright__*`）** を使う。Claude in Chrome は使わない（既定で無効）。
+* ブラウザ操作は **Playwright MCP（`mcp__playwright__*`）** を使う。Claude in Chrome と Dew（MCP・スキル）は使わない（Claude in Chrome は既定で無効、Dew は 2026-12-10 に Claude から外した。Dew はブラウザとしては改野が普段使い）。
 * Chrome は**会社ごとに別プロフィール・別ポートで常駐**する（起動したディレクトリで決まる。`me/`・`dotfiles/` などは改野個人）。会社をまたいでログイン状態は混ざらない。
 * ログイン画面では **`mcp__op-login__login_fill`** を使う。その会社の 1Password 金庫（改野個人は「Claude Agent」）から、**今のページのドメインに合う項目だけ**を入れる。値は返らない。
   * 候補が複数なら `login_candidates` で見て `item` に id を渡す／ワンタイムコードは `otp: true`／Enter まで押すなら `submit: true`。
