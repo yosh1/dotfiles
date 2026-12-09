@@ -9,7 +9,14 @@ export const ACCOUNT = "my.1password.com";
 
 // vaults: サービスアカウントに読み取りだけを許す金庫。空なら op-login は使えない（ブラウザ操作だけ）。
 export const PROFILES = {
-  me: { port: 9333, vaults: ["Claude Agent"] },
+  // 改野個人（me/ など）は全部の金庫を読む（2026-12-10 改野指示）。会社のセッションは自社の金庫だけ
+  me: {
+    port: 9333,
+    vaults: [
+      "Claude Agent", "Preferred Inc.", "AIO総研", "AIO総研｜管理者", "Macbee Planet Inc.",
+      "newCreator Inc.", "newCreator.org", "newCreator.org｜日本数学検定協会", "Archive｜XTEM（売却済）",
+    ],
+  },
   "preferred-inc": { port: 9341, vaults: ["Preferred Inc."] },
   aiosoken: { port: 9342, vaults: ["AIO総研"] }, // 「AIO総研｜管理者」は入れない
   macbee: { port: 9343, vaults: ["Macbee Planet Inc."] },

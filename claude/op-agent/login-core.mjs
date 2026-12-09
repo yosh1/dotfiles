@@ -63,7 +63,13 @@ function index(prof, op, force = false) {
   } catch {}
   const items = [];
   for (const vault of prof.vaults) {
-    for (const i of JSON.parse(op(["item", "list", "--vault", vault, "--categories", "Login", "--format", "json"]))) {
+    let list;
+    try {
+      list = JSON.parse(op(["item", "list", "--vault", vault, "--categories", "Login", "--format", "json"]));
+    } catch {
+      continue; // サービスアカウントにまだ権限が無い金庫は飛ばす
+    }
+    for (const i of list) {
       items.push({ id: i.id, vault, title: i.title, account: mask(i.additional_information), urls: (i.urls || []).map((u) => u.href).filter(Boolean) });
     }
   }
