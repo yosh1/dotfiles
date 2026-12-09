@@ -42,7 +42,7 @@ iPhone / Fold / iPad
 * サービスアカウントは Private 金庫を読めない（仕様）。そのため **Private のログインを「Claude Agent」金庫へ移動した**（2026-12-10 改野判断。コピーは重複とずれが出るのでやめた）。自動入力・アプリ・スマホはこれまでどおり使える。新しいログインは Claude Agent 金庫に保存すると Claude も使える。
   * 移動の結果（2026-12-10）: 746件中 **671件を移動**。Private に残ったのは75件。
     * 56件は「Google でサインイン」など SSO 型（CLI が扱えない型。パスワードを持たないので支障なし）。
-    * 19件は形式が古く、CLI の移動・編集・作り直しがすべて「Field of unexpected type」で弾かれる。1Password アプリで選んで「移動」すれば移せる。`move-legacy.py`（作り直して元をアーカイブ）は Touch ID の承認待ちで止まり、**未検証**。
+    * 19件は形式が古く、CLI の移動・編集・削除がすべて「Field of unexpected type」で弾かれる。`move-legacy.py` で型を直した新しい項目を Claude Agent 金庫に作った（タグ `legacy-recreated`。ID・パスワード・URL がハッシュで19/19一致）。**元の19件は CLI で消せないので、1Password アプリで Private から手で削除する**（消すまでは自動入力に2件ずつ出る）。
   * 移動中に 409 の再試行で2件が二重に作られたので、片方をアーカイブした（Wi2・TechTrain）。もとから Private に重複していた6組はそのまま。
 * 読み取りの上限は1時間1,000回（Families）。項目一覧は10分キャッシュ（`~/.cache/op-agent/index-<会社>.json`。ID・名前・URL・伏せた ID だけ）。1回の入力で読むのは1件。
 
