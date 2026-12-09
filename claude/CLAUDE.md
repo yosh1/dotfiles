@@ -90,3 +90,13 @@ terminal-notifier -title "Claude Code" -subtitle "Task completed" -message "Hi�
 * 有償プランに切り替え済みで、入力は学習に使われない。**顧客名・金額・未公開の情報を含む文章もそのまま送ってよい**（伏せ字にしなくてよい）。
 * Sarashina の出力はそのまま採用しない。差分を見て、意味・数字・固有名詞・敬体/常体が変わった箇所は戻す。
 * 例外は、API キー・パスワードなどの認証情報だけ（どこにも送らない）。
+
+# ブラウザ操作と自動ログイン（2026-12-10）
+
+* ブラウザ操作は **Playwright MCP（`mcp__playwright__*`）** を使う。Claude in Chrome は使わない（既定で無効）。Chrome は専用プロフィール（`~/.playwright-mcp-profile`）で常駐し、複数セッションで共有する。
+* ログイン画面が出たら **`op-login`**（Bash）で入れる。1Password「Claude Agent」金庫（Private のログインのコピー）から、**今のページのドメインに合う項目だけ**を入れる。値は出力されない。
+  * `op-login --list` 候補を見る／`op-login` ID・パスワードを入れる／`op-login --item <id>` 候補が複数のとき／`op-login --otp` ワンタイムコード／`--submit` で Enter まで。
+  * ID とパスワードが別画面のサイトは、次へ進んでからもう一度 `op-login`。
+* **パスワードを会話・ファイル・コマンド引数に書かない。** `op item get --reveal` を直接呼ばない。
+* 購入・送金・投稿・削除など取り消せない操作は、ログインできても依頼の範囲でだけ行う。
+* 仕組みと同期のしかたは `dotfiles/claude/op-agent/README.md`。
