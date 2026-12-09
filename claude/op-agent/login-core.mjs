@@ -117,12 +117,22 @@ const OTP_SEL = [
 // --- 本体 -----------------------------------------------------------------
 // opts: { item, otp, submit, list, urlContains, cwd }
 export async function login(opts = {}) {
+  const state = {};
+  try {
+    return await loginInner(opts, state);
+  } finally {
+    // connectOverCDP の close() は接続を切るだけで Chrome は閉じない（Playwright の仕様）。MCP で接続が溜まらないように必ず切る
+    await state.browser?.close().catch(() => {});
+  }
+}
+
+async function loginInner(opts, state) {
   const prof = profileOf(opts.cwd || process.cwd());
   if (!prof.vaults.length) throw new LoginError(`${prof.company} には自動ログイン用の金庫を設定していません`);
   const op = opWith(prof.keychainService);
   let browser;
   try {
-    browser = await chromium.connectOverCDP(prof.cdp);
+    browser = state.browser = await chromium.connectOverCDP(prof.cdp);
   } catch {
     throw new LoginError(`${prof.company} の Chrome（${prof.cdp}）につながりません。先に Playwright MCP でページを開いてください`);
   }
@@ -158,7 +168,6 @@ export async function login(opts = {}) {
     submitEl = pass || user;
   }
   if (opts.submit) await submitEl.press("Enter");
-  // browser.close() は呼ばない（CDP でつないだ Chrome ごと閉じてしまうため）
   return {
     ok: true, company: prof.company, item: item.title, page: host, filled, submitted: !!opts.submit,
     note: filled.includes("password") || opts.otp ? undefined : "パスワード欄がまだ出ていません。次へ進んでからもう一度実行してください",

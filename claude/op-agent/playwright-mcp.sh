@@ -5,7 +5,6 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 MCP_VERSION="0.0.86"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 read -r COMPANY PORT PROFILE < <(node "$DIR/profiles.mjs" "$PWD")
 mkdir -p "$PROFILE" "$HOME/.playwright-mcp-output/$COMPANY"
@@ -15,10 +14,9 @@ up() { curl -fsS "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1; }
 if ! up; then
   # 前回の Chrome が残したロックがあると起動できないので、プロセスが無いときだけ消す
   if ! pgrep -f -- "--user-data-dir=$PROFILE" >/dev/null; then rm -f "$PROFILE/SingletonLock"; fi
-  nohup "$CHROME" --remote-debugging-port="$PORT" --remote-debugging-address=127.0.0.1 \
-    --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check \
-    about:blank >/dev/null 2>&1 &
-  disown
+  # open 経由で起動して、launchd の子にする（Claude や tmux の終了で一緒に落ちないように。Chrome は SIGHUP で終わるため nohup では足りない）
+  open -n -g -a "Google Chrome" --args --remote-debugging-port="$PORT" --remote-debugging-address=127.0.0.1 \
+    --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check about:blank
   for _ in $(seq 1 60); do up && break; sleep 0.5; done
 fi
 
