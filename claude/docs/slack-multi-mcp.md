@@ -1,0 +1,10 @@
+# Slack を multi-mcp に一本化した理由（2026-12-09）
+
+`~/.claude/CLAUDE.md` の「Slack」節から移した経緯。構成を変える前に読むこと。
+
+- トークンは User OAuth（`xoxp`）。`~/slack-mcp-setup/<ws>.env` に置き、multi-mcp が `env_file` で読む。Bot token（`xoxb`）は `search.messages` を呼べず検索不可。
+- Slack 公式ホスト版 `https://mcp.slack.com/mcp` は1アカウント1ワークスペースで、Claude Code は URL で重複排除するため複数登録できない。
+- `@modelcontextprotocol/server-slack` はアーカイブ済み。未修正の CVE-2025-34072（CVSS 9.3）があり使用しないこと。
+- korotovsky/slack-mcp-server を会社ごとに5本立てていたが、ツール数が多く、トークンも multi-mcp と二重に使っていたので一本化した（2026-12-09 改野指示）。再登録手順とトークン検証は `~/slack-mcp-setup/README.md`。
+- 投稿を許可しているチャンネル（2026-12-09 時点）: aiosoken は `#cl_nextstan`・`#ext_右腕ダイレクト`、macbee は `#pj-れじゅもん`・`#group-data-management` ほか計3つ。正本は `~/.config/multi-mcp/config.yaml` の `metadata.post_channels`。
+- `slack_post` は手元の stdio 版だけにあり、Cloudflare Workers 版には無い。

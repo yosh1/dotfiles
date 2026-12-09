@@ -111,6 +111,14 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v terminal-notifier >/dev/null 2>&1 && terminal-notifier -title \"Claude Code\" -subtitle \"Task completed\" -message \"Hi👋\" -sound Pop >/dev/null 2>&1; exit 0"
+          }
+        ]
       }
     ],
     "PostToolUse": [
