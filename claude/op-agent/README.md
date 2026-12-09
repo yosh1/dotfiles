@@ -25,14 +25,16 @@ iPhone / Fold / iPad
 
 | 会社 | ポート | 金庫（サービスアカウントが読むだけ） |
 |---|---|---|
-| me（改野個人・その他） | 9333 | Claude Agent |
-| preferred-inc | 9341 | Preferred Inc. |
+| me（改野個人・その他） | 9333 | **Private 以外の全16金庫**（2026-12-10 改野指示。Private はサービスアカウントが読めない仕様） |
+| preferred-inc | 9341 | Preferred Inc.、｜IT、｜Slow Rush Coffee、｜みやび不動産、｜[Ext] CORES、｜[Ext] Sazae（「｜管理者」は入れない） |
 | aiosoken | 9342 | AIO総研（「AIO総研｜管理者」は入れない） |
 | macbee | 9343 | Macbee Planet Inc.（my.1password.com 側の共有金庫） |
-| q2a（Mac mini は `q2a-inc`） | 9344 | newCreator Inc. |
+| q2a（Mac mini は `q2a-inc`） | 9344 | Q2A Inc.、newCreator Inc. |
 | newcreator-org | 9345 | newCreator.org、newCreator.org｜日本数学検定協会 |
 | v4w-llc | 9346 | なし（ブラウザ操作だけ） |
 | preferred-agency | 9347 | なし |
+
+* 金庫を増やしたら `profiles.mjs` に足し、**サービスアカウントを作り直す**（あとから金庫を足せない仕様）。金庫の一覧は `op vault list --account my.1password.com` で全件を見る（12/10 に `head` で切って7金庫を見落とした）。
 
 ## 1Password 側
 
