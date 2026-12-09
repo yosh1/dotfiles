@@ -79,7 +79,16 @@ ln -sf $(pwd)/claude/CLAUDE.md     ~/.claude/CLAUDE.md
 ln -sf $(pwd)/claude/settings.json ~/.claude/settings.json
 ln -sf $(pwd)/cursor/mcp.json      ~/.cursor/mcp.json
 
+# ブラウザ操作と 1Password 自動ログイン（手順は claude/op-agent/README.md）
+cd claude/op-agent && npm install && ln -sf $(pwd)/op-login.mjs ~/.local/bin/op-login && cd ../..
+claude mcp add playwright -s user -- $(pwd)/claude/op-agent/playwright-mcp.sh
+
 # Editor
 ln -sf $(pwd)/vim/.vimrc ~/.vimrc
 ln -sf $(pwd)/editor/.editorconfig ~/.editorconfig
 ```
+
+## claude/settings.json の注意
+
+* `hooks` と `statusLine` の大半は **Orca（ターミナル）が自動で書き込む**もの（`~/.orca/agent-hooks/` を呼ぶ）。手で直さない。Orca が更新すると差分が出るので、そのままコミットしてよい。書き換えの前に Orca が `settings.json.bak` を作るが、git では追跡しない（`.gitignore`）。
+* 2026-12-10 時点の変更: プラグイン agentkit-shopify・figma・macbee-slides を無効化、`model` 指定（`opus[1m]`）を削除、Playwright MCP と `op-login` を許可リストに追加。
