@@ -29,6 +29,6 @@ for name in ["me", "dotfiles", "preferred-inc", "aiosoken", "macbee", "q2a", "q2
         paths.append(p)
 json.dump(d, open(f, "w"), indent=2)
 PY
-# Dew は使わない（2026-12-10）。消さずに止めるだけ
-command -v devin >/dev/null && devin mcp disable --scope user dew >/dev/null 2>&1 || true
+# Dew はアンインストールした（2026-12-10）。設定も消す
+command -v devin >/dev/null && devin mcp remove --scope user dew >/dev/null 2>&1 || true
 echo "devin: configured"

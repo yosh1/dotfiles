@@ -2,7 +2,7 @@
 # Codex CLI を Claude Code・Devin とそろえる（2026-12-10）。何度流してもよい。
 # - 共通ルール: ~/.codex/AGENTS.md → dotfiles/claude/CLAUDE.md（Claude・Devin と同じ1つのファイル）
 # - 各リポジトリの CLAUDE.md も読む（project_doc_fallback_filenames）
-# - MCP: Playwright・op-login を足し、Dew を止める（消さない）
+# - MCP: Playwright・op-login を足し、Dew の設定を消す
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 CX="$HOME/.codex"; CFG="$CX/config.toml"
@@ -38,10 +38,8 @@ for name in ("playwright", "op-login"):
     m = re.search(rf"(?ms)^\[mcp_servers\.{re.escape(name)}\]\n(.*?)(?=^\[|\Z)", s)
     if m and "default_tools_approval_mode" not in m.group(1):
         s = s[:m.end(1)].rstrip("\n") + '\ndefault_tools_approval_mode = "approve"\n\n' + s[m.end(1):]
-# Dew は使わない（2026-12-10）
-m = re.search(r"(?ms)^\[mcp_servers\.dew\]\n(.*?)(?=^\[|\Z)", s)
-if m and not re.search(r"(?m)^enabled\s*=", m.group(1)):
-    s = s[:m.end(1)].rstrip("\n") + "\nenabled = false\n\n" + s[m.end(1):]
+# Dew はアンインストールした（2026-12-10）。表ごと消す
+s = re.sub(r"(?ms)^\[mcp_servers\.dew\]\n.*?(?=^\[|\Z)", "", s)
 open(cfg, "w").write(s)
 PY
 echo "codex: configured"

@@ -13,7 +13,7 @@ Devin CLI は Claude Code の設定をそのまま読む（`read_config_from.cla
 * 許可: Playwright・op-login・pencil の MCP、`op-login`、`op` の読み取り、Claude と同じ普段のコマンド。
 * 禁止: force push・`git reset --hard`、1Password の書き込み（create・edit・move・delete・service-account）、キーチェーンからトークンを読むこと。
 * `op` は `~/.local/bin/op`（`claude/op-agent/op-shim.sh`）が `AI_AGENT`（Devin が付ける。例 `devin_3000-16-16_agent`）を見て、会社のサービスアカウントで読む。Touch ID は要らない。
-* Dew の MCP は止めた（`devin mcp disable --scope user dew`。消してはいない）。
+* Dew の MCP は消した（`devin mcp remove --scope user dew`。2026-12-10 にアプリごとアンインストール）。
 
 確認（2026-12-10、MacBook）: preferred-inc で Devin から `op whoami` が SERVICE_ACCOUNT になった。
 

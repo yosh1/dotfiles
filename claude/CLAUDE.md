@@ -70,7 +70,7 @@
 
 # ブラウザ操作と自動ログイン
 
-* ブラウザ操作は Playwright MCP（`mcp__playwright__*`）を使う。Claude in Chrome と Dew（MCP・スキル）は使わない（Dew は 2026-12-10 に Claude から外した。ブラウザとしては改野が普段使い）。
+* ブラウザ操作は Playwright MCP（`mcp__playwright__*`）を使う。Claude in Chrome は使わない。改野の普段使いのブラウザは Google Chrome（Dew は 2026-12-10 にアンインストール）。
 * Chrome は会社ごとに別プロフィール・別ポートで常駐する（起動したディレクトリで決まる。`me/`・`dotfiles/` などは改野個人）。会社をまたいでログイン状態は混ざらない。
 * ログイン画面では `mcp__op-login__login_fill` を使う。その会社の 1Password 金庫（改野個人は「Claude Agent」）から、今のページのドメインに合う項目だけが入り、値は返らない。候補が複数なら `login_candidates` で見て `item` に id を渡す。ワンタイムコードは `otp: true`、Enter まで押すなら `submit: true`。ID とパスワードが別画面なら、次へ進んでからもう一度呼ぶ。
 * メールで届く認証コード・確認リンクは、まずその会社のメールボックス（`mcp__multi-mcp__mail_search`）で探す。無ければ Slack に転送されていないかを、その会社の account の `slack_search` で探す（共有アドレスは bot-mail チャンネルに転送されている。例: プリファードの info@ は `#all_bot-mail-info-pref-co-jp`、accounting@ は `#back_bot-mail-accounting-pref-co-jp`）。使うのは今のログインだけで、コードを会話以外に書き写さない（2026-12-10 改野指示）。
