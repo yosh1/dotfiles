@@ -96,3 +96,5 @@ ln -sf $(pwd)/editor/.editorconfig ~/.editorconfig
 ## codex-image（2026-12-10）
 
 画像は Codex の組み込み image_gen で作る（Claude・Devin 共通のルールは `claude/CLAUDE.md`「画像の生成」）。`claude/bin/codex-image` を `~/.local/bin/codex-image` にリンクする（`ln -sf ~/Documents/github/dotfiles/claude/bin/codex-image ~/.local/bin/codex-image`）。Codex にログインしていること（`codex login`）。
+
+Mac mini は 2026-12-10 に Codex を 0.175.0 に上げ、モデルを MacBook と同じ `gpt-6-astra` にした（それまでの `gpt-5.3-codex` は ChatGPT アカウントで使えず、画像が作れなかった。元は `~/.codex/config.toml.bak-*`）。両方の Mac で `codex-image` の生成を確認済み。
