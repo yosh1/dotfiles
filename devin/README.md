@@ -16,3 +16,13 @@ Devin CLI は Claude Code の設定をそのまま読む（`read_config_from.cla
 * Dew の MCP は止めた（`devin mcp disable --scope user dew`。消してはいない）。
 
 確認（2026-12-10、MacBook）: preferred-inc で Devin から `op whoami` が SERVICE_ACCOUNT になった。
+
+## Mac mini（2026-12-10）
+
+* Devin CLI を公式のインストーラー（`https://cli.devin.ai/install.sh`、チェックサム照合あり）で入れ、`setup-devin.sh` を流した。MCP は MacBook と同じものが見える。
+* ログインはブラウザで人が行う（`devin auth login`。tmux の `rc:devin-login` で待たせている）。
+
+## computer use（Claude Code・Mac mini）
+
+* 2026-12-10 に `/mcp` から `computer-use` を有効にした（24 ツール）。
+* macOS の「アクセシビリティ」「画面収録」は人が System Settings で入れる。Mac mini の Claude は launchd → tmux で動くので、許可するのは tmux（`/opt/homebrew/bin/tmux`）の見込み（未確認）。
