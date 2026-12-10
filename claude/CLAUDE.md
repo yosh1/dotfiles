@@ -73,7 +73,8 @@
 * ブラウザ操作は Playwright MCP（`mcp__playwright__*`）を使う。Claude in Chrome と Dew（MCP・スキル）は使わない（Dew は 2026-12-10 に Claude から外した。ブラウザとしては改野が普段使い）。
 * Chrome は会社ごとに別プロフィール・別ポートで常駐する（起動したディレクトリで決まる。`me/`・`dotfiles/` などは改野個人）。会社をまたいでログイン状態は混ざらない。
 * ログイン画面では `mcp__op-login__login_fill` を使う。その会社の 1Password 金庫（改野個人は「Claude Agent」）から、今のページのドメインに合う項目だけが入り、値は返らない。候補が複数なら `login_candidates` で見て `item` に id を渡す。ワンタイムコードは `otp: true`、Enter まで押すなら `submit: true`。ID とパスワードが別画面なら、次へ進んでからもう一度呼ぶ。
-* CAPTCHA・SMS/メールの認証コード・新しい端末の確認は自動では通らない。改野に頼む（出先なら Sill で Mac mini の画面を開いてもらう）。
+* メールで届く認証コード・確認リンクは、まずその会社のメールボックス（`mcp__multi-mcp__mail_search`）で探す。無ければ Slack に転送されていないかを、その会社の account の `slack_search` で探す（共有アドレスは bot-mail チャンネルに転送されている。例: プリファードの info@ は `#all_bot-mail-info-pref-co-jp`、accounting@ は `#back_bot-mail-accounting-pref-co-jp`）。使うのは今のログインだけで、コードを会話以外に書き写さない（2026-12-10 改野指示）。
+* CAPTCHA・SMS の認証コード・新しい端末の確認と、メールにも Slack にも無いコードは、改野に頼む（出先なら Sill で Mac mini の画面を開いてもらう）。
 * API キーなどを読むときは `op read` / `op item get` をそのまま使ってよい。Claude の中では `~/.local/bin/op` が会社のサービスアカウントで動くので Touch ID は要らない（`me/` などは Private 以外の全金庫、会社のディレクトリはその会社の金庫だけ）。書き込み（create・edit・move）は本人の 1Password の承認が要る。
 * 値を会話・ファイル・コマンド引数に出さない。`export X=$(op read ...)` のように画面に出さずに使う。サービスアカウントのトークンを直接触らない。
 * 購入・送金・投稿・削除など取り消せない操作は、ログインできても依頼の範囲でだけ行う。仕組みは `op-agent/README.md`。
