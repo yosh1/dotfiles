@@ -15,6 +15,20 @@ c["permissions"] = b["permissions"]
 json.dump(c, open(cfg, "w"), ensure_ascii=False, indent=2)
 PY
 chmod 600 "$CFG"
+# 自分のリポジトリ（作業場の直下）を信頼済みにする。-p（非対話）は信頼済みのフォルダでしか動かないため
+python3 - <<'PY'
+import json, os
+f = os.path.expanduser("~/.local/share/devin/cli/trusted_workspaces.json")
+os.makedirs(os.path.dirname(f), exist_ok=True)
+d = json.load(open(f)) if os.path.exists(f) else {}
+paths = d.setdefault("trusted_paths", [])
+root = os.path.expanduser("~/Documents/github")
+for name in ["me", "dotfiles", "preferred-inc", "aiosoken", "macbee", "q2a", "q2a-inc", "newcreator-org", "v4w-llc", "preferred-agency"]:
+    p = os.path.join(root, name)
+    if os.path.isdir(p) and p not in paths:
+        paths.append(p)
+json.dump(d, open(f, "w"), indent=2)
+PY
 # Dew は使わない（2026-12-10）。消さずに止めるだけ
 command -v devin >/dev/null && devin mcp disable --scope user dew >/dev/null 2>&1 || true
 echo "devin: configured"
