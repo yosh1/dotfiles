@@ -20,7 +20,9 @@ Devin CLI は Claude Code の設定をそのまま読む（`read_config_from.cla
 ## Mac mini（2026-12-10）
 
 * Devin CLI を公式のインストーラー（`https://cli.devin.ai/install.sh`、チェックサム照合あり）で入れ、`setup-devin.sh` を流した。MCP は MacBook と同じものが見える。
-* ログインはブラウザで人が行う（`devin auth login`。tmux の `rc:devin-login` で待たせている）。
+* ログインは GitHub（2026-12-10）。`devin auth login` →「Paste a token manually」で出る URL を Playwright の Chrome で開き、GitHub（op-login・ワンタイムコードも 1Password）でサインインして、出たコードを tmux に貼った。
+* `-p`（非対話）は信頼済みのフォルダでしか動かないので、`setup-devin.sh` が作業場の直下を信頼済みにする。
+* ssh から直接動かすとキーチェーンが読めず `op` が失敗する。Remote Control と同じ tmux の中なら動く（preferred-inc で SERVICE_ACCOUNT を確認）。
 
 ## computer use（Claude Code・Mac mini）
 
