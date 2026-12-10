@@ -14,7 +14,7 @@ if [ -e "$CX/AGENTS.md" ] && [ ! -L "$CX/AGENTS.md" ]; then mv "$CX/AGENTS.md" "
 ln -sfn "$ROOT/claude/CLAUDE.md" "$CX/AGENTS.md"
 
 python3 - "$CFG" "$ROOT" <<'PY'
-import re, sys
+import os, re, sys
 cfg, root = sys.argv[1], sys.argv[2]
 s = open(cfg).read()
 op = f"{root}/claude/op-agent"
@@ -29,6 +29,10 @@ def table(name, body):
     s = s.rstrip("\n") + f"\n\n[mcp_servers.{name}]\n{body}\n"
 table("playwright", f'command = "{op}/playwright-mcp.sh"\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "approve"')
 table("op-login", f'command = "node"\nargs = ["{op}/op-login-mcp.mjs"]\ntool_timeout_sec = 120\ndefault_tools_approval_mode = "approve"')
+# メール・Slack・カレンダーの横断検索（認証コードの確認など）。読むだけ承認なし、送信系は Codex からは使わない
+mm = os.path.expanduser("~/Documents/github/me/dev/multi-mcp/dist/src/index.js")
+if os.path.exists(mm):
+    table("multi-mcp", f'command = "node"\nargs = ["{mm}"]\ntool_timeout_sec = 120\ndefault_tools_approval_mode = "approve"\ndisabled_tools = ["mail_send", "mail_draft", "slack_post"]')
 # 承認なしで使う（Claude の allow と同じ）。既にある表には足す
 for name in ("playwright", "op-login"):
     m = re.search(rf"(?ms)^\[mcp_servers\.{re.escape(name)}\]\n(.*?)(?=^\[|\Z)", s)

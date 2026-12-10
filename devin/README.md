@@ -25,4 +25,5 @@ Devin CLI は Claude Code の設定をそのまま読む（`read_config_from.cla
 ## computer use（Claude Code・Mac mini）
 
 * 2026-12-10 に `/mcp` から `computer-use` を有効にした（24 ツール）。
-* macOS の「アクセシビリティ」「画面収録」は人が System Settings で入れる。Mac mini の Claude は launchd → tmux で動くので、許可するのは tmux（`/opt/homebrew/bin/tmux`）の見込み（未確認）。
+* macOS の「アクセシビリティ」「画面収録」は **tmux** に付ける（Mac mini の Claude は launchd → tmux で動くため）。2026-12-10 に Chrome リモートデスクトップで入れた（管理者パスワードは改野が入力）。画面収録を入れたあとに「tmux がウインドウピッカーを迂回する」確認が出るので「許可」。
+* 権限を入れる前から動いていた Claude では効かないことがある。新しく起動した Claude でスクリーンショットが撮れることを確認した（前面のアプリを正しく答えた）。
