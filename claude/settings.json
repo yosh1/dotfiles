@@ -30,7 +30,8 @@
       "mcp__playwright",
       "Bash(op-login)",
       "Bash(op-login *)",
-      "mcp__op-login"
+      "mcp__op-login",
+      "Bash(codex-image *)"
     ],
     "deny": [],
     "defaultMode": "auto"

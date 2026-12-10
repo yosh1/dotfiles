@@ -92,3 +92,7 @@ ln -sf $(pwd)/editor/.editorconfig ~/.editorconfig
 
 * `hooks` と `statusLine` の大半は **Orca（ターミナル）が自動で書き込む**もの（`~/.orca/agent-hooks/` を呼ぶ）。手で直さない。Orca が更新すると差分が出るので、そのままコミットしてよい。書き換えの前に Orca が `settings.json.bak` を作るが、git では追跡しない（`.gitignore`）。
 * 2026-12-10 時点の変更: プラグイン agentkit-shopify・figma・macbee-slides を無効化、`model` 指定（`opus[1m]`）を削除、Playwright MCP と `op-login` を許可リストに追加。
+
+## codex-image（2026-12-10）
+
+画像は Codex の組み込み image_gen で作る（Claude・Devin 共通のルールは `claude/CLAUDE.md`「画像の生成」）。`claude/bin/codex-image` を `~/.local/bin/codex-image` にリンクする（`ln -sf ~/Documents/github/dotfiles/claude/bin/codex-image ~/.local/bin/codex-image`）。Codex にログインしていること（`codex login`）。

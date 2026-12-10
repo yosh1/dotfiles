@@ -1,0 +1,23 @@
+#!/bin/bash
+# 画像を Codex（組み込みの image_gen）で作る。Claude Code・Devin から呼ぶ（2026-12-10 改野指示「画像は Codex」）。
+#   codex-image -o out.png "白背景に…のアイコン"            新しく作る
+#   codex-image -o out.png -i ref.png "この画像の背景を透明に"  参考画像・編集（-i は複数可）
+# 成功したら保存先の絶対パスを1行だけ出す。できなければ終了コード 1。
+set -euo pipefail
+OUT=""; REFS=()
+while getopts "o:i:" opt; do
+  case $opt in o) OUT="$OPTARG" ;; i) REFS+=("$(cd "$(dirname "$OPTARG")" && pwd)/$(basename "$OPTARG")") ;; *) exit 2 ;; esac
+done
+shift $((OPTIND - 1))
+PROMPT="${*:?prompt}"; [ -n "$OUT" ] || { echo "usage: codex-image -o out.png [-i ref.png] prompt" >&2; exit 2; }
+mkdir -p "$(dirname "$OUT")"; OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/codex-image.XXXXXX")"; trap 'rm -rf "$WORK"' EXIT
+ARGS=(exec --skip-git-repo-check --ephemeral --sandbox workspace-write -C "$WORK")
+for r in ${REFS[@]+"${REFS[@]}"}; do ARGS+=(-i "$r"); done
+INSTR="組み込みの image_gen ツールで画像を1枚作り（参考画像があれば使う）、このディレクトリに out.$(echo "${OUT##*.}" | tr A-Z a-z) として保存して。説明は要らない。
+
+依頼: $PROMPT"
+codex "${ARGS[@]}" -- "$INSTR" > "$WORK/log" 2>&1 < /dev/null || { tail -20 "$WORK/log" >&2; exit 1; }
+F="$(ls "$WORK"/out.* 2>/dev/null | head -1)"
+[ -n "$F" ] || { echo "画像が保存されませんでした" >&2; tail -20 "$WORK/log" >&2; exit 1; }
+mv "$F" "$OUT"; echo "$OUT"
