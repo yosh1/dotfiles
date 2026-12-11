@@ -134,6 +134,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/Documents/github/dotfiles/claude/bin/guard-bang-command.py\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
