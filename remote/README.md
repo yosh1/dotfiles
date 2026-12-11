@@ -50,6 +50,9 @@ Mac mini と同じく `ssh air` / `mosh air -- cc pi` で入れる。手順は M
 2. システム設定 → 一般 → 共有 → リモートログインの (i) で「リモートユーザのフルディスクアクセスを許可」をオンにする。オフのままだと ssh から `~/Documents` が `Operation not permitted` になり、`cc` が動かない。
 3. Tailscale は GUI 版（`brew install --cask tailscale-app`）。システム拡張の許可・ログインは画面で行う。GUI 版の CLI は ssh からは動かない（`cli_guiAlreadyRunning`）。管理画面で Key expiry を無効にする。
 
+4. `./remote/setup-host.sh --tmux-base`：ログイン時に GUI セッションで tmux サーバーを立てる。ssh から最初に立てた tmux（とその中の claude・gh）はキーチェーンを読めず「未ログイン」になるため。初回は「tmux が書類フォルダへのアクセスを求めています」を許可する。素の ssh シェルでは `gh`・`claude` の認証が見えないので、`cc` か `tmux attach -t base` の中で使う。
+5. Claude Code のログイン（`/login`）は画面上のターミナルで行う（ssh からはキーチェーンに書けない）。
+
 Remote Control の常駐（`--autostart`）は入れていない。要るときに `cc <略称>` で起動する（Air はファンなし 16GB）。
 
 ## 窓口端末

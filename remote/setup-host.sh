@@ -5,6 +5,8 @@
 #   ./remote/setup-host.sh              user-level setup (no sudo)
 #   ./remote/setup-host.sh --system     also: Remote Login, sshd hardening, power, firewall (sudo)
 #   ./remote/setup-host.sh --autostart  also: start rc-up at login (LaunchAgent)
+#   ./remote/setup-host.sh --tmux-base  start a tmux server in the GUI session at login (no rc-up).
+#                                       Needed so claude/gh run from ssh (via cc) can read the keychain.
 #   ./remote/setup-host.sh --jump       MacBook Air role: always-on jump host on the home LAN
 #                                       (used to unlock the Mac mini's FileVault over SSH after a power cut)
 set -e
@@ -15,9 +17,9 @@ info() { printf "\033[36m[info]\033[m %s\n" "$1"; }
 warn() { printf "\033[33m[warn]\033[m %s\n" "$1"; }
 ok()   { printf "\033[32m[ok]\033[m   %s\n" "$1"; }
 
-SYSTEM=0; AUTOSTART=0; JUMP=0
+SYSTEM=0; AUTOSTART=0; JUMP=0; TMUXBASE=0
 for a in "$@"; do
-  case "$a" in --system) SYSTEM=1 ;; --autostart) AUTOSTART=1 ;; --jump) JUMP=1 ;; esac
+  case "$a" in --system) SYSTEM=1 ;; --autostart) AUTOSTART=1 ;; --jump) JUMP=1 ;; --tmux-base) TMUXBASE=1 ;; esac
 done
 
 # FileVault can be unlocked over SSH after a restart only on Apple silicon + macOS 26+
@@ -122,6 +124,16 @@ if [ "$AUTOSTART" = 1 ]; then
   launchctl bootout gui/$(id -u) "$PL" 2>/dev/null || true
   launchctl bootstrap gui/$(id -u) "$PL"
   ok "ログイン時に rc-up を起動（$PL）"
+fi
+
+# ---------- 6. tmux server in the GUI session ----------
+if [ "$TMUXBASE" = 1 ]; then
+  PL=~/Library/LaunchAgents/com.yoshihisakaino.tmux-base.plist
+  cp "$R/launchd/com.yoshihisakaino.tmux-base.plist" "$PL"
+  launchctl bootout gui/$(id -u) "$PL" 2>/dev/null || true
+  launchctl bootstrap gui/$(id -u) "$PL"
+  ok "ログイン時に GUI セッションで tmux を起動（$PL）"
+  warn "初回は画面に『tmux が書類フォルダへのアクセスを求めています』が出る。許可しないと tmux が止まったままになる"
 fi
 
 echo
