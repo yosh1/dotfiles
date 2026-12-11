@@ -69,9 +69,15 @@ if [ "$SYSTEM" = 1 ]; then
   info "sudo の設定を行う"
   # Remote Login (sshd)
   if ! sudo systemsetup -getremotelogin 2>/dev/null | grep -q On; then
-    sudo systemsetup -setremotelogin on 2>/dev/null \
-      || warn "systemsetup が失敗（フルディスクアクセス不足）。システム設定 → 一般 → 共有 → リモートログイン をオンにする"
+    # systemsetup needs Full Disk Access for the terminal; launchctl does not (2026-12-11, MacBook Air)
+    sudo systemsetup -setremotelogin on 2>/dev/null || {
+      sudo launchctl enable system/com.openssh.sshd
+      sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null || true
+    }
+    nc -z localhost 22 2>/dev/null && ok "sshd 起動" \
+      || warn "sshd が上がらない。システム設定 → 一般 → 共有 → リモートログイン をオンにする"
   fi
+  warn "共有 → リモートログイン の (i) で『リモートユーザのフルディスクアクセスを許可』をオンにする（オフだと ssh から ~/Documents が読めず cc が動かない）"
   # sshd: keys only. Applied only when at least one key is registered, to avoid lockout.
   if [ -s ~/.ssh/authorized_keys ]; then
     sudo tee /etc/ssh/sshd_config.d/200-remote-host.conf >/dev/null <<'EOF'
@@ -87,7 +93,11 @@ EOF
   if [ "$JUMP" = 1 ]; then
     # MacBook Air: keep the lid OPEN (closed lid without a display = sleep). Screen off after 2 min.
     sudo pmset -c sleep 0 disksleep 0 displaysleep 2 womp 1 tcpkeepalive 1
-    ok "pmset: 電源接続時スリープなし（ふたは開けたまま置く）"
+    # Never sleep, even on battery or with the lid closed (2026-12-11 改野「スリープしないように」).
+    # Undo: sudo pmset -a disablesleep 0
+    sudo pmset -a sleep 0 disksleep 0 womp 1 tcpkeepalive 1 powernap 0
+    sudo pmset -a disablesleep 1
+    ok "pmset: スリープなし（バッテリー・ふたを閉じても。戻すときは pmset -a disablesleep 0）"
     warn "システム設定 → バッテリー → 『バッテリー充電の最適化』をオンにする（つなぎっぱなし対策）"
   else
     # Mac mini: never sleep, wake on network, power back on after an outage

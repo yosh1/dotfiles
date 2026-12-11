@@ -16,7 +16,7 @@
 
 | ファイル | 役割 |
 |---|---|
-| `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air を中継役にする電源設定） |
+| `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air 用：スリープ完全無効・ふたを閉じても寝ない） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
 | `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
@@ -41,6 +41,16 @@ claude remote-control                  # 4. 初回だけ手で起動して「Ena
 ```
 
 Claude Code の `/config` で **Push when actions required** と **Push when Claude decides** をオンにすると、承認待ち・完了がスマホに通知される。
+
+## MacBook Air を2台目の母艦にする（2026-12-11）
+
+Mac mini と同じく `ssh air` / `mosh air -- cc pi` で入れる。手順は Mac mini と同じで、違いは次の3つ。
+
+1. `./remote/setup-host.sh --system --jump`（sudo）。ターミナルにフルディスクアクセスが無いと `systemsetup` が失敗するので、スクリプトは `launchctl` で sshd を上げる。
+2. システム設定 → 一般 → 共有 → リモートログインの (i) で「リモートユーザのフルディスクアクセスを許可」をオンにする。オフのままだと ssh から `~/Documents` が `Operation not permitted` になり、`cc` が動かない。
+3. Tailscale は GUI 版（`brew install --cask tailscale-app`）。システム拡張の許可・ログインは画面で行う。GUI 版の CLI は ssh からは動かない（`cli_guiAlreadyRunning`）。管理画面で Key expiry を無効にする。
+
+Remote Control の常駐（`--autostart`）は入れていない。要るときに `cc <略称>` で起動する（Air はファンなし 16GB）。
 
 ## 窓口端末
 
