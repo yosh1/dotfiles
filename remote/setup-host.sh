@@ -94,7 +94,9 @@ EOF
   fi
   if [ "$JUMP" = 1 ]; then
     # MacBook Air: keep the lid OPEN (closed lid without a display = sleep). Screen off after 2 min.
-    sudo pmset -c sleep 0 disksleep 0 displaysleep 2 womp 1 tcpkeepalive 1
+    # Display never turns off on AC: on this Air, "require password after display off" is forced to
+    # "immediately" (iPhone Mirroring / system), so a display-off always ends at the lock screen (2026-12-12).
+    sudo pmset -c sleep 0 disksleep 0 displaysleep 0 womp 1 tcpkeepalive 1
     # Never sleep, even on battery or with the lid closed (2026-12-11 改野「スリープしないように」).
     # Undo: sudo pmset -a disablesleep 0
     sudo pmset -a sleep 0 disksleep 0 womp 1 tcpkeepalive 1 powernap 0
