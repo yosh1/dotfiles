@@ -17,6 +17,19 @@ case "${1:-} ${2:-}" in
   *) exec "$REAL" "$@" ;;
 esac
 
+# --account で my.1password.com 以外（例: 会社の 1Password macbeeplanet.1password.com）を指したら、本人のログインで動かす。
+# サービスアカウントは my.1password.com 側にしか無く、会社のアカウントや Employee 金庫は読めない（Employee は 1Password の仕様で不可）。
+prev=""
+for a in "$@"; do
+  acct=""
+  case "$a" in --account=*) acct="${a#--account=}" ;; esac
+  [ "$prev" = "--account" ] && acct="$a"
+  if [ -n "$acct" ] && [ "$acct" != "my.1password.com" ] && [ "$acct" != "my" ]; then
+    exec "$REAL" "$@"
+  fi
+  prev="$a"
+done
+
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CO="$(node "$DIR/profiles.mjs" "$PWD" 2>/dev/null | cut -d' ' -f1)"
 TOKEN="$(security find-generic-password -a "$USER" -s "op-sa-claude-${CO:-me}" -w 2>/dev/null)"
