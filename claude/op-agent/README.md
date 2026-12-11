@@ -68,4 +68,4 @@ claude mcp add op-login   -s user -- node "$PWD/op-login-mcp.mjs"
 # settings.json の permissions.allow に mcp__playwright と mcp__op-login（dotfiles で共有済み）
 ```
 
-サービスアカウントは、1Password アプリでサインインできる端末（MacBook Pro）で作り、トークンを画面に出さずに対象の端末のキーチェーンへ入れる（Mac mini へは ssh の標準入力で渡した）。
+サービスアカウントは、1Password アプリでサインインできる端末（MacBook Pro）で作り、トークンを画面に出さずに対象の端末のキーチェーンへ入れる（Mac mini へは ssh の標準入力で渡した）。MacBook Air には 2026-12-11 に「Claude Code <会社> (MacBook Air)」を6つ（me・preferred-inc・aiosoken・macbee・q2a・newcreator-org）作って同じ方法で入れた。

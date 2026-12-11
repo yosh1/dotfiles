@@ -52,6 +52,8 @@ Mac mini と同じく `ssh air` / `mosh air -- cc pi` で入れる。手順は M
 
 4. `./remote/setup-host.sh --tmux-base`：ログイン時に GUI セッションで tmux サーバーを立てる。ssh から最初に立てた tmux（とその中の claude・gh）はキーチェーンを読めず「未ログイン」になるため。初回は「tmux が書類フォルダへのアクセスを求めています」を許可する。素の ssh シェルでは `gh`・`claude` の認証が見えないので、`cc` か `tmux attach -t base` の中で使う。
 5. Claude Code のログイン（`/login`）は画面上のターミナルで行う（ssh からはキーチェーンに書けない）。
+6. tmux 本体（`readlink -f $(which tmux)`）にフルディスクアクセスを付ける。付けないと、tmux の中で `op` を動かすたびに「tmux がほかのアプリのデータへのアクセスを求めています」が出て止まる（許可しても次の起動でまた出る）。
+7. 1Password のサービスアカウントは端末×会社ごとに作る（`claude/op-agent/README.md`）。zsh で `--vault "$v:read_items"` と書くと `:r` が修飾子として効いて名前が崩れるので `"${v}:read_items"` と書く。
 
 Remote Control の常駐（`--autostart`）は入れていない。要るときに `cc <略称>` で起動する（Air はファンなし 16GB）。
 

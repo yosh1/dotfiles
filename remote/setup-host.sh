@@ -134,6 +134,7 @@ if [ "$TMUXBASE" = 1 ]; then
   launchctl bootstrap gui/$(id -u) "$PL"
   ok "ログイン時に GUI セッションで tmux を起動（$PL）"
   warn "初回は画面に『tmux が書類フォルダへのアクセスを求めています』が出る。許可しないと tmux が止まったままになる"
+  warn "op（1Password CLI）を tmux の中で使うと『tmux がほかのアプリのデータへのアクセスを求めています』が毎回出て止まる。システム設定 → プライバシーとセキュリティ → フルディスクアクセス に $(readlink -f "$(command -v tmux)") を足す"
 fi
 
 echo
