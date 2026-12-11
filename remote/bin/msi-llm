@@ -2,6 +2,7 @@
 # msi-llm — ask the local LLM (Ollama) on the Windows GPU box. Text never leaves the tailnet.
 #   msi-llm "要約して" < notes.txt        # stdin is appended to the prompt
 #   echo "質問" | msi-llm                 # prompt from stdin only
+#   MSI_THINK=1 msi-llm "計算して"         # let qwen3 think first: slower (~25s) but far fewer wrong answers on arithmetic/logic
 #   MSI_OLLAMA=http://<host>:11434 MSI_MODEL=qwen3:8b msi-llm ...
 set -euo pipefail
 url="${MSI_OLLAMA:-http://$(ssh -G "${MSI_HOST:-msi}" 2>/dev/null </dev/null | awk '/^hostname /{print $2}'):11434}"
@@ -14,6 +15,6 @@ if [ ! -t 0 ]; then
 }$body"
 fi
 [ -n "$prompt" ] || { echo 'usage: msi-llm "prompt" [< file]' >&2; exit 1; }
-python3 -c 'import json,sys; print(json.dumps({"model":sys.argv[1],"prompt":sys.argv[2],"stream":False,"think":False}))' "$model" "$prompt" \
+python3 -c 'import json,sys; print(json.dumps({"model":sys.argv[1],"prompt":sys.argv[2],"stream":False,"think":sys.argv[3]=="1"}))' "$model" "$prompt" "${MSI_THINK:-0}" \
   | curl -sf --max-time 600 "$url/api/generate" -d @- \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["response"].strip())'
