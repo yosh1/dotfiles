@@ -77,7 +77,7 @@
 * メールで届く認証コード・確認リンクは、まずその会社のメールボックス（`mcp__multi-mcp__mail_search`）で探す。無ければ Slack に転送されていないかを、その会社の account の `slack_search` で探す（共有アドレスは bot-mail チャンネルに転送されている。例: プリファードの info@ は `#all_bot-mail-info-pref-co-jp`、accounting@ は `#back_bot-mail-accounting-pref-co-jp`）。使うのは今のログインだけで、コードを会話以外に書き写さない（2026-12-10 改野指示）。
 * 改野のアカウントへのログインで出る CAPTCHA（Cloudflare Turnstile・reCAPTCHA のチェックボックスなど）は、Claude が普通の利用者と同じようにチェック・クリックして進めてよい（2026-12-11 改野指示）。CAPTCHA を解く外部サービス・ブラウザの指紋の偽装などで検知をすり抜けることはしない。2回通らなければやめて改野に頼む。
 * SMS の認証コード・新しい端末の確認と、メールにも Slack にも無いコードは、改野に頼む（出先なら Sill で Mac mini の画面を開いてもらう）。
-* API キーなどを読むときは `op read` / `op item get` をそのまま使ってよい。Claude の中では `~/.local/bin/op` が会社のサービスアカウントで動くので Touch ID は要らない（`me/` などは Private 以外の全金庫、会社のディレクトリはその会社の金庫だけ）。書き込み（create・edit・move）は本人の 1Password の承認が要る。
+* API キーなどを読むときは `op read` / `op item get` をそのまま使ってよい。Claude の中では `~/.local/bin/op` が会社のサービスアカウントで動くので Touch ID は要らない（`me/` などは Private 以外の全金庫、会社のディレクトリはその会社の金庫だけ）。会社の 1Password（例 `macbeeplanet.1password.com` の Employee）は `--account <そのアカウント>` を付けると本人のログインで読む。書き込み（create・edit・move）は本人の 1Password の承認が要る。
 * 値を会話・ファイル・コマンド引数に出さない。`export X=$(op read ...)` のように画面に出さずに使う。サービスアカウントのトークンを直接触らない。
 * 購入・送金・投稿・削除など取り消せない操作は、ログインできても依頼の範囲でだけ行う。仕組みは `op-agent/README.md`。
 
