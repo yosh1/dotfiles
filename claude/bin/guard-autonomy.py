@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""PreToolUse hook: autonomy-levels.md の段階 0・2 を仕組みで止める。
+
+- 段階 0（やらない）: deny。bypass モード・定期実行でも止まる。
+- 段階 2（下書きまで・送るのは改野）: ask。対話中なら改野が承認できる。
+  無人の定期実行では承認者がいないので、結果として実行されない。
+
+正本: dotfiles/claude/docs/autonomy-levels.md
+誤検知で止まったら、このファイルの規則を直す（迂回しない）。
+"""
+import json
+import re
+import sys
+
+HOME_GH = r"(?:~|\$HOME|/Users/[^/\s]+)/Documents/github"
+
+
+def strip_text(cmd: str) -> str:
+    """コミットメッセージ等の文字列中の語で誤検知しないよう、heredoc 本文と引用符の中身を消す。"""
+    cmd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", cmd, flags=re.S)
+    cmd = re.sub(r"'[^']*'", "''", cmd)
+    cmd = re.sub(r'"(?:\\.|[^"\\])*"', '""', cmd)
+    return cmd
+
+
+BASH_DENY = [
+    (r"\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s-f\b|\s--force\b|\s--force-with-lease\b|\s\+\S)",
+     "force push は段階 0（やらない）"),
+    (r"\bgit\b[^;&|\n]*\breset\b[^;&|\n]*--hard\b",
+     "git reset --hard は他セッションの未コミット作業を消す（段階 0）"),
+    (r"\bgit\b[^;&|\n]*\bcheckout\b\s+(?:--\s+)?\.(?:\s|$)",
+     "git checkout . はワークツリー全体を戻す（段階 0）"),
+    (r"\bgit\b[^;&|\n]*\brestore\b(?![^;&|\n]*--staged)[^;&|\n]*\s\.(?:\s|$)",
+     "git restore . はワークツリー全体を戻す（段階 0）"),
+    (r"\bgit\b[^;&|\n]*\bclean\b[^;&|\n]*\s-\w*f",
+     "git clean -f は untracked を消す（段階 0）"),
+    (r"\bgit\b[^;&|\n]*\bstash\b\s+clear\b", "git stash clear（段階 0）"),
+    (r"\bgit\b[^;&|\n]*\b(?:filter-branch|filter-repo)\b", "履歴改変（段階 0）"),
+    (r"\bgh\b\s+repo\s+(?:delete|archive|transfer)\b", "リポジトリの削除・archive・移管（段階 0）"),
+    (r"\bgh\b\s+repo\s+edit\b[^;&|\n]*--visibility", "公開範囲の変更（段階 0）"),
+    (r"\bgh\b[^;&|\n]*--delete-branch\b",
+     "--delete-branch は退避した untracked ファイルを消すことがある。ブランチ削除は別にやる"),
+    (r"\brm\s+-\w*[rR]\w*\s+(?:-\S+\s+)*(?:/|~|\$HOME|/Users/[^/\s]+)/?(?:\s|$)",
+     "ホーム・ルートの再帰削除（段階 0）"),
+    (r"\brm\s+-\w*[rR]\w*\s+(?:-\S+\s+)*" + HOME_GH + r"(?:/[^/\s]+)?/?(?:\s|$)",
+     "リポジトリ丸ごとの削除（段階 0）"),
+]
+
+BASH_ASK = [
+    (r"\bgh\b\s+pr\s+merge\b", "PR のマージは依頼の範囲でだけ（自動マージは CI に任せる）"),
+    (r"\bgh\b\s+release\s+(?:create|delete|edit)\b", "リリースは依頼の範囲でだけ"),
+    (r"\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(?:\s--delete\b|\s:\S)", "リモートブランチの削除"),
+    (r"\bgh\b\s+api\b[^;&|\n]*(?:-X|--method)\s*DELETE", "GitHub API の DELETE"),
+    (r"\bwrangler\b[^;&|\n]*\b(?:deploy|publish)\b", "Cloudflare への手動デプロイ（通常は CI）"),
+    (r"\bwrangler\b[^;&|\n]*\bd1\s+execute\b[^;&|\n]*--remote", "本番系 D1 への書き込みの可能性"),
+    (r"\bcurl\b[^;&|\n]*hooks\.slack\.com", "Slack Webhook への送信（取り消せない）"),
+    (r"\bop\b\s+item\s+(?:delete|edit|create|move)\b", "1Password への書き込み"),
+]
+
+# 段階 2: 社外に出る・取り消せない MCP 操作
+MCP_ASK = {
+    "mcp__claude_ai_Gmail__send_message": "メール送信は改野が押す（段階 2）",
+    "mcp__claude_ai_Gmail__reply": "メール返信は改野が押す（段階 2）",
+    "mcp__claude_ai_Gmail__forward": "メール転送は改野が押す（段階 2）",
+    "mcp__claude_ai_Gmail__trash_thread": "メールの削除",
+    "mcp__claude_ai_Gmail__trash_message": "メールの削除",
+    "mcp__claude_ai_Slack__slack_send_message": "Slack 投稿は取り消せない（段階 2）",
+    "mcp__claude_ai_Slack__slack_schedule_message": "Slack 予約投稿（段階 2）",
+    "mcp__multi-mcp__slack_post": "Slack 投稿は取り消せない（段階 2）",
+    "mcp__claude_ai_Google_Drive__share_file": "Drive の共有範囲の変更",
+    "mcp__claude_ai_Google_Drive__trash_file": "Drive のファイル削除",
+    "mcp__claude_ai_Google_Calendar__delete_event": "予定の削除",
+    "mcp__claude_ai_Todoist__delete-object": "Todoist の削除",
+}
+CAL_WRITE = {"mcp__claude_ai_Google_Calendar__create_event", "mcp__claude_ai_Google_Calendar__update_event"}
+
+
+def decide(tool: str, inp: dict):
+    if tool == "Bash":
+        cmd = strip_text(inp.get("command", ""))
+        for pat, why in BASH_DENY:
+            if re.search(pat, cmd):
+                return "deny", why
+        for pat, why in BASH_ASK:
+            if re.search(pat, cmd):
+                return "ask", why
+        return None
+    if tool in MCP_ASK:
+        return "ask", MCP_ASK[tool]
+    if tool in CAL_WRITE and (inp.get("attendees") or inp.get("sendUpdates") not in (None, "none")):
+        return "ask", "参加者に招待・更新通知が飛ぶ（段階 2）"
+    return None
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        return 0
+    res = decide(data.get("tool_name", ""), data.get("tool_input") or {})
+    if res:
+        decision, why = res
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": f"[autonomy-guard] {why}（dotfiles/claude/docs/autonomy-levels.md）",
+        }}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -31,7 +31,21 @@
       "Bash(op-login)",
       "Bash(op-login *)",
       "mcp__op-login",
-      "Bash(codex-image *)"
+      "Bash(codex-image *)",
+      "Bash(grep *)",
+      "Bash(rg *)",
+      "Bash(jq *)",
+      "Bash(date *)",
+      "Bash(sort *)",
+      "Bash(uniq *)",
+      "Bash(diff *)",
+      "Bash(stat *)",
+      "Bash(readlink *)",
+      "Bash(pwd)",
+      "Bash(tree *)",
+      "Bash(launchctl list *)",
+      "mcp__multi-mcp",
+      "mcp__context7"
     ],
     "deny": [],
     "defaultMode": "auto"
@@ -230,6 +244,16 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/Documents/github/dotfiles/claude/bin/guard-autonomy.py\"",
+            "timeout": 5
+          }
+        ]
+      },
       {
         "matcher": "*",
         "hooks": [

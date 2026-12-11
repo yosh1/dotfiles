@@ -27,3 +27,15 @@
 
 - プリファード: 毎朝 7:00 の Issue「今日の要対応」（`preferred-inc` の `daily-digest`）。差分の PR を読ませない。
 - 改野個人: Daily summary（JST 8:30・Slack）。
+
+## 仕組みで止めているもの（2026-12-11〜）
+
+文章だけでは守られないので、`claude/bin/guard-autonomy.py` を PreToolUse hook（`settings.json`）に入れた。bypass モード・定期実行でも効く。
+
+- **deny（段階 0）**: force push、`git reset --hard`・`checkout .`・`restore .`・`clean -f`・`stash clear`、履歴改変、`gh repo delete/archive/transfer`、公開範囲の変更、`--delete-branch`、ホーム・リポジトリ丸ごとの `rm -r`
+- **ask（段階 2）**: `gh pr merge`、リリース、リモートブランチ削除、`gh api -X DELETE`、`wrangler deploy`・D1 の remote 実行、Slack Webhook、1Password への書き込み、メール送信・返信・転送・削除、Slack 投稿、Drive の共有・削除、予定の削除、参加者つきの予定作成・更新、Todoist の削除
+- 引用符・heredoc の中身（コミットメッセージ）は判定しない。
+- 対話中なら改野が承認して通せる。無人の定期実行では承認者がいないので実行されない。
+- 誤検知で止まったら hook の規則を直す。別の書き方で迂回しない。
+
+止める仕組みができたぶん、読み取り系（`grep`・`rg`・`jq`・`multi-mcp` など）は `permissions.allow` に足して確認を減らした。
