@@ -1,0 +1,23 @@
+#!/bin/bash
+# msi-transcribe — transcribe an audio/video file on the Windows GPU box (RTX 4060) and print the text.
+#   msi-transcribe meeting.m4a            # writes meeting.txt next to the input and prints it
+#   MSI_HOST=msi WHISPER_MODEL=large-v3-turbo msi-transcribe file
+# Needs: ssh alias for the box (default "msi"), C:\ai\whisper venv + transcribe.py (remote/windows/README.md).
+set -euo pipefail
+in="${1:?usage: msi-transcribe <audio-file>}"
+host="${MSI_HOST:-msi}"
+model="${WHISPER_MODEL:-large-v3-turbo}"
+[ -f "$in" ] || { echo "no such file: $in" >&2; exit 1; }
+id="$(date +%Y%m%d-%H%M%S)-$$"
+ext="${in##*.}"
+remote_in="C:/ai/jobs/$id.$ext"
+remote_out="C:/ai/jobs/$id.txt"
+out="${in%.*}.txt"
+ssh "$host" 'New-Item -ItemType Directory -Force C:\ai\jobs | Out-Null' >/dev/null 2>&1
+scp -q "$in" "$host:$remote_in"
+ssh "$host" "& C:\\ai\\whisper\\Scripts\\python.exe C:\\ai\\whisper\\transcribe.py '$remote_in' --model $model --out '$remote_out'" 2>&1 \
+  | grep -a 'model=' >&2 || true
+scp -q "$host:$remote_out" "$out"
+# don't leave meeting audio on the box
+ssh "$host" "Remove-Item -Force '$remote_in','$remote_out'" >/dev/null 2>&1 || true
+cat "$out"
