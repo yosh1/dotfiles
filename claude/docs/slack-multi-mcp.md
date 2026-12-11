@@ -8,3 +8,4 @@
 - korotovsky/slack-mcp-server を会社ごとに5本立てていたが、ツール数が多く、トークンも multi-mcp と二重に使っていたので一本化した（2026-12-09 改野指示）。再登録手順とトークン検証は `~/slack-mcp-setup/README.md`。
 - 投稿を許可しているチャンネル（2026-12-10 時点）: preferred は `#manage_jp0003-yuki-koyama`（2026-12-10 追加）、aiosoken は `#cl_nextstan`・`#ext_右腕ダイレクト`、macbee は `#pj-れじゅもん`・`#group-data-management` ほか計3つ。正本は `~/.config/multi-mcp/config.yaml` の `metadata.post_channels`。
 - `slack_post` は手元の stdio 版だけにあり、Cloudflare Workers 版には無い。
+- 2026-12-11: 手元の `dist` が 12/9 の投稿機能の前のビルドのままで `slack_post` が出ておらず、`config.yaml` にも `post_channels` が1つも無かった（上の一覧は実際の設定と合っていなかった）。`npm run build` し直し、macbee に `#pj-経理自動化`（C0BV2B7PQ5S）だけを足した。ほかのチャンネルは改野の確認後に足す。設定を変えたら `/mcp` で再接続。
