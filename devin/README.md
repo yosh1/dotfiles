@@ -29,3 +29,10 @@ Devin CLI は Claude Code の設定をそのまま読む（`read_config_from.cla
 * 2026-12-10 に `/mcp` から `computer-use` を有効にした（24 ツール）。
 * macOS の「アクセシビリティ」「画面収録」は **tmux** に付ける（Mac mini の Claude は launchd → tmux で動くため）。2026-12-10 に Chrome リモートデスクトップで入れた（管理者パスワードは改野が入力）。画面収録を入れたあとに「tmux がウインドウピッカーを迂回する」確認が出るので「許可」。
 * 権限を入れる前から動いていた Claude では効かないことがある。新しく起動した Claude でスクリーンショットが撮れることを確認した（前面のアプリを正しく答えた）。
+
+## MacBook Air M3（2026-12-13 入れ直し）
+
+* Devin CLI が消えていたので、公式インストーラー（v3000.17.16）で入れ直して `setup-devin.sh` を流した。
+* GitHub ログインは、op-login が 1Password を読めずに止まったので使わなかった（`op` が 1Password のデータフォルダを開くところで止まる。画面に出ている macOS の許可ダイアログの返事待ちとみられる。未解決）。
+* 代わりに **メールログイン** で入った: `devin auth login --force-manual-token-flow` を tmux で起動 → Playwright で URL を開き、Email に GitHub と同じ `yoppy1125yoppy@gmail.com` を入れる → 届いたコード（`mcp__multi-mcp__mail_search`、account `google-personal`）を入れる → 出たログインコードを tmux に貼る。
+* GitHub ログインと同じアカウント（User ID `github|32868028`・Teams・Organization `preferred`）になった。`devin -p` が `me/` で動くことを確認した。
