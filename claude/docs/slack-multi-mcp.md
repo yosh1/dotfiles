@@ -15,6 +15,7 @@
 - 2026-12-11: preferred に `#ext_c-suitez`（C0CDZ1SPY2J）を足した（改野「どんどん送って」。東税理士〈Slack Connect〉への決算の回答）。Slack Connect のチャンネルでも xoxp の `slack_post` で投稿できた。今回も `/mcp` 再接続の代わりに `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-11: newcreator-org に富山さま（数検 情シス）との DM（D0C4T3ZL58W）を足した（改野「返信もして」。不正アクセス対応の返信）。newcreator-org に post_channels を置いたのはこれが初めて。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-11: 全5ワークスペースの自分用 DM（preferred D047R51SN5S・q2a D05JPPBJVDH・aiosoken D09BZN2SYJ0・newcreator-org DL60ZJQ84・macbee D0B700W0D8Q）を足した。slack-agent（メンション・DM・スレッド返信を返信案つきで自分用 DM に貼る常駐）の通知先。q2a に post_channels を置いたのはこれが初めて。詳細は `me/dev/multi-mcp/docs/slack-ai.md`。
+- 2026-12-13: q2a に #pj（C06F36X510S）を足した。小山さんへの町雀（Apple の API キー・アプリ作成）の依頼を送るため（改野「送って」「dmじゃなくていいよ」）。反映には `/mcp` でつなぎ直しが要る。
 - 2026-12-11: macbee に藤崎さんとの DM（D0CR5SN0E7R）を足した（改野「どんどん進めて」。Chatwork の蓄積〈BQ〉のビューと閲覧権限を頼むため）。DM が無い相手は `conversations.open` で ID を取ってから足す。
 - 2026-12-11: preferred に `#manage_jp0010`（C07HEH5JLLT・川合さん）・`#manage_jp0029`（C0BDWMP1BN3・後藤さん）・`#manage_jp0003`（C0CEZG1FFBQ・小山さん）を足した（改野「どんどん送って」。不在中の進め方の連絡）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-13: aiosoken に `#_board`（C09BP7WV71V）・`#cl_babelmethod`（C0BJUAR3TD2）・`#cl_horizon-kankyou-sc`（C0CGQ089LBU）を足した（改野承認。齊藤さん・鈴木さん・奥田さんへの引き継ぎの連絡）。aiosoken に post_channels を置いたのはこれが初めて（9行目の一覧の `#cl_nextstan` などは設定に入っていなかった）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
