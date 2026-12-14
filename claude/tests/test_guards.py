@@ -145,6 +145,14 @@ class GateEditHookTest(unittest.TestCase):
     def test_non_commit_passes(self):
         self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("git status")))
 
+    def test_devin_exec_tool(self):
+        # Devin CLI はシェルを tool_name "exec" で渡し、cwd を付けない
+        e = dict(os.environ)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "guard-gate-edit.py")], cwd=self.tmp.name,
+                           input=json.dumps({"tool_name": "exec", "tool_input": {"command": "git commit -m x"}}),
+                           capture_output=True, text=True, env=e)
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_env_off(self):
         self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("git commit -m x"),
                                    {"CLAUDE_GATE_EDIT_GUARD": "0"}))

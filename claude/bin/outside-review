@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# 別モデルによるレビュー（gstack の outside voice を移植）。Codex と Devin に同じ差分を読ませる。
+# 計測（gstack, 2026-11）: 別モデルのレビューを足すとバグ検出が +10〜14pt。
+#
+# 使い方: outside-review [--base <branch> | --commit <sha> | --uncommitted] [--only codex|devin]
+#   既定は --base（gh の PR の base、無ければ origin/HEAD）。
+# 出力: 各レビュアーの指摘を標準出力に。指摘はそのまま採らず、呼び出し側がコードで確かめる。
+#
+# 送り先の判定（全社共通ルール 7・顧客との守秘）:
+#   - 自社開発（*/dev/*・dotfiles・me・会社のルートリポジトリ）: 送ってよい
+#   - clients/ 配下: そのリポジトリの CLAUDE.md に「外部モデルレビュー: 可」がある時だけ
+#   - OUTSIDE_REVIEW_FORCE=1 で判定を飛ばす（改野が指示したときだけ）
+# 経緯: dotfiles/claude/docs/gstack-adoption.md
+set -uo pipefail
+
+MODE=base; ARG=""; ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --base) MODE=base; ARG="${2:-}"; shift 2 ;;
+    --commit) MODE=commit; ARG="$2"; shift 2 ;;
+    --uncommitted) MODE=uncommitted; shift ;;
+    --only) ONLY="$2"; shift 2 ;;
+    -h|--help) sed -n 2,14p "$0"; exit 0 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "OUTSIDE_REVIEW: git リポジトリではない"; exit 2; }
+cd "$ROOT"
+
+case "$ROOT" in
+  */clients/*)
+    if [ "${OUTSIDE_REVIEW_FORCE:-0}" != 1 ] && ! grep -q "外部モデルレビュー: 可" CLAUDE.md AGENTS.md 2>/dev/null; then
+      echo "OUTSIDE_REVIEW: SKIPPED（クライアント案件で未許可。CLAUDE.md に「外部モデルレビュー: 可」が無い）"
+      exit 0
+    fi ;;
+esac
+
+if [ "$MODE" = base ] && [ -z "$ARG" ]; then
+  ARG=$(gh pr view --json baseRefName -q .baseRefName 2>/dev/null || git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#origin/##' || echo main)
+fi
+
+case "$MODE" in
+  base) git fetch -q origin "$ARG" 2>/dev/null; DB=$(git merge-base "origin/$ARG" HEAD 2>/dev/null || git merge-base "$ARG" HEAD); RANGE_DESC="merge-base($ARG)..HEAD"; DIFF=$(git diff "$DB") ;;
+  commit) RANGE_DESC="commit $ARG"; DIFF=$(git show "$ARG") ;;
+  uncommitted) RANGE_DESC="未コミットの変更"; DIFF=$(git diff HEAD) ;;
+esac
+[ -n "$DIFF" ] || { echo "OUTSIDE_REVIEW: 差分なし"; exit 0; }
+
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+PROMPT="あなたはマージ前のコードレビュアー。対象: ${RANGE_DESC}（リポジトリ $(basename "$ROOT")）。
+ファイルを編集しない・コマンドで状態を変えない。読むだけ。
+本番で壊れる・テストが落ちる・データや秘密が漏れる具体的なバグだけを挙げる。
+各指摘は「[重大度 CRITICAL|INFO] path:line — 何が起きるか（入力 → 誤った結果）— 根拠のコード引用 — 修正案」の 1 行ずつ。
+推測・スタイル・好みの指摘は不要。無ければ「指摘なし」とだけ書く。日本語で。"
+
+run_codex() {
+  command -v codex >/dev/null || { echo "## Codex: SKIPPED（未インストール）"; return; }
+  echo "## Codex"
+  case "$MODE" in
+    base) timeout 600 codex review --base "$ARG" "$PROMPT" 2>&1 | tail -60 ;;
+    commit) timeout 600 codex review --commit "$ARG" "$PROMPT" 2>&1 | tail -60 ;;
+    uncommitted) timeout 600 codex review --uncommitted "$PROMPT" 2>&1 | tail -60 ;;
+  esac
+}
+
+run_devin() {
+  command -v devin >/dev/null || { echo "## Devin: SKIPPED（未インストール）"; return; }
+  echo "## Devin (${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1})"
+  { echo "$PROMPT"; echo; echo '差分:'; echo '```diff'; echo "$DIFF" | head -c 400000; echo '```'; } > "$TMP/devin-prompt.md"
+  timeout 900 devin --model "${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1}" --permission-mode normal \
+    --prompt-file "$TMP/devin-prompt.md" -p 2>&1 | tail -60
+}
+
+echo "OUTSIDE_REVIEW: ${RANGE_DESC}"
+if [ -z "$ONLY" ]; then
+  run_codex > "$TMP/codex.out" 2>&1 &
+  P1=$!
+  run_devin > "$TMP/devin.out" 2>&1 &
+  P2=$!
+  wait $P1 $P2
+  cat "$TMP/codex.out"; echo; cat "$TMP/devin.out"
+elif [ "$ONLY" = codex ]; then run_codex
+else run_devin
+fi

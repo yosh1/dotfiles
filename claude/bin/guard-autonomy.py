@@ -96,7 +96,7 @@ CAL_WRITE = {"mcp__claude_ai_Google_Calendar__create_event", "mcp__claude_ai_Goo
 
 
 def decide(tool: str, inp: dict):
-    if tool == "Bash":
+    if tool in ("Bash", "exec"):  # exec = Devin CLI
         raw = inp.get("command", "")
         # heredoc の本文（テストコード・ファイルへの書き込み）は実行される SQL ではないので外す
         raw = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", raw, flags=re.S)

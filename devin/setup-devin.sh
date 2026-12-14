@@ -7,11 +7,19 @@ CFG="$HOME/.config/devin/config.json"
 mkdir -p "$(dirname "$CFG")"; [ -f "$CFG" ] || echo '{}' > "$CFG"
 cp "$CFG" "$CFG.bak-$(date +%Y%m%d%H%M%S)"
 python3 - "$CFG" "$DIR/config.base.json" <<'PY'
-import json, sys
+import json, os, sys
 cfg, base = sys.argv[1], sys.argv[2]
 c = json.load(open(cfg)); b = json.load(open(base))
 c["permission_mode"] = b["permission_mode"]
 c["permissions"] = b["permissions"]
+# hook: Claude Code と同じ guard（段階 0 の deny・ゲート緩和のコミット止め）。2026-12-15
+# Devin はシェルを tool_name "exec" で渡す（cwd は渡さないので hook のカレントで判定する）
+root = os.path.dirname(os.path.dirname(os.path.abspath(base)))
+pre = c.setdefault("hooks", {}).setdefault("PreToolUse", [])
+for script in ("guard-autonomy.py", "guard-gate-edit.py"):
+    cmd = f'python3 "{root}/claude/bin/{script}"'
+    if not any(h.get("command") == cmd for g in pre for h in g.get("hooks", [])):
+        pre.append({"matcher": "exec", "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
 json.dump(c, open(cfg, "w"), ensure_ascii=False, indent=2)
 PY
 chmod 600 "$CFG"

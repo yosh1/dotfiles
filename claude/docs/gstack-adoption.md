@@ -59,6 +59,18 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
 - 作る途中で見つけて直した穴: ①hook はコマンドの実行前に走るため、同じコマンド内の `git add -A` がまだ効いておらず差分が空に見えた → 同じコマンドで add していれば作業ツリーと未追跡ファイルを見る。②`claude -p "…git commit…"` や heredoc の中の文字列で止めた → 引用符・heredoc の中は判定しない。③新しい SQL の deny が、テストを書く heredoc の中の `DROP TABLE` で止めた → heredoc の本文は判定しない。
 - テストは `claude/tests/test_guards.py`（`python3 -m unittest discover -s claude/tests`）。ただしこれは自分で書いたテストなので、根拠は上の実データの再生のほうに置く。
 
+## Codex・Devin への展開（2026-12-15 追記）
+
+改野「どんどん進めて。Devin とかにレビューさせてもいいかも」（2026-12-15）。
+
+- **別モデルのレビュー**: `claude/bin/outside-review` が Codex（`codex review`）と Devin（`devin -p`、既定モデル `swe-2-1`）に同じ差分を並行して読ませる。Skill `landing-review` の手順 4 から呼ぶ。送り先の判定は Codex と同じ（自社開発は可、`clients/` は CLAUDE.md に「外部モデルレビュー: 可」があるときだけ）。指摘はそのまま採らず、コードで確かめたものだけ統合する。
+- **スキル**: Codex は `~/.agents/skills` を読むので、`codex/setup-codex.sh` が `claude/skills/*` をリンクする。Devin は `~/.claude/skills` をそのまま読む。
+- **hook**: Codex・Devin とも Claude Code と互換の PreToolUse hook を持つ。
+  - Codex: `~/.codex/hooks.json` の PreToolUse に `guard-autonomy.py`・`guard-gate-edit.py` を足す（`setup-codex.sh`）。**Codex の `/hooks` で信頼するまで動かない**（信頼済みのハッシュは `config.toml` の `hooks.state`）。12/15 に tmux で Codex を開き、中身を確かめて 2 本を信頼した。
+  - Devin: シェルを `tool_name: "exec"`・`cwd` なしで渡す（入力を記録して確認）。guard 2 本を `exec` にも対応させ、`devin/setup-devin.sh` が `~/.config/devin/config.json` の PreToolUse（matcher `exec`）に足す。
+  - 確認: 使い捨てリポジトリで `it.skip` を含む `git add -A && git commit` を、Claude Code（`claude -p`）・Codex（`codex exec`）・Devin（`devin -p`）にそれぞれ実行させ、3 つとも hook に止められてコミットが作られないことを確かめた。hook を足す前の Devin では、同じコミットが通っていた。
+  - freeze は Claude Code だけ（Devin・Codex のセッション ID と編集ツールには未対応）。
+
 ## 入れなかったもの
 
 | 対象 | 理由 |
@@ -75,5 +87,5 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
 
 ## 未決事項（改野が決める）
 
-- **クライアント案件のコードを Codex（OpenAI）にレビューさせてよいか。** 今は `clients/` 配下ではそのリポジトリの CLAUDE.md に「外部モデルレビュー: 可」と書いたときだけ走る。自社開発（`*/dev/*`・`dotfiles`・`me`）では走る。契約上の守秘の扱いを見て、可とする案件を決めてほしい。
+- **クライアント案件のコードを Codex（OpenAI）・Devin（Cognition）にレビューさせてよいか。** 今は `clients/` 配下ではそのリポジトリの CLAUDE.md に「外部モデルレビュー: 可」と書いたときだけ走る。自社開発（`*/dev/*`・`dotfiles`・`me`）では走る。契約上の守秘の扱いを見て、可とする案件を決めてほしい。
 - `Gate-Edit:` で止める範囲を、RH-13（抑制コメント）まで広げるか。今は誤検知が多く（124 / 5,043 コミット）止めていない。

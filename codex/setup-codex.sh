@@ -42,4 +42,30 @@ for name in ("playwright", "op-login"):
 s = re.sub(r"(?ms)^\[mcp_servers\.dew\]\n.*?(?=^\[|\Z)", "", s)
 open(cfg, "w").write(s)
 PY
+
+# スキル（gstack から移植したものなど）: Codex は ~/.agents/skills を読む（2026-12-15）
+mkdir -p "$HOME/.agents/skills"
+for d in "$ROOT"/claude/skills/*/; do
+  name=$(basename "$d")
+  if [ -e "$HOME/.agents/skills/$name" ] && [ ! -L "$HOME/.agents/skills/$name" ]; then
+    echo "skip skill $name（既存）"
+  else
+    ln -sfn "${d%/}" "$HOME/.agents/skills/$name"
+  fi
+done
+
+# hook: Claude Code と互換の PreToolUse（Bash）。段階 0 の deny とゲート緩和のコミット止め（2026-12-15）
+# 既存の hook の番号（信頼済みハッシュの鍵）を変えないよう、PreToolUse の末尾に足す。
+# 足した hook は Codex の /hooks で「信頼」するまで動かない。
+python3 - "$CX/hooks.json" "$ROOT" <<'PY'
+import json, os, sys
+path, root = sys.argv[1], sys.argv[2]
+d = json.load(open(path)) if os.path.exists(path) else {"hooks": {}}
+pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
+for script in ("guard-autonomy.py", "guard-gate-edit.py"):
+    cmd = f'python3 "{root}/claude/bin/{script}"'
+    if not any(h.get("command") == cmd for g in pre for h in g.get("hooks", [])):
+        pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
+json.dump(d, open(path, "w"), indent=2, ensure_ascii=False)
+PY
 echo "codex: configured"

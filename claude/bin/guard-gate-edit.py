@@ -119,7 +119,7 @@ def main():
         data = json.load(sys.stdin)
     except Exception:
         return 0
-    if data.get("tool_name") != "Bash":
+    if data.get("tool_name") not in ("Bash", "exec"):  # exec = Devin CLI
         return 0
     cmd = (data.get("tool_input") or {}).get("command", "")
     if "commit" not in cmd or "git" not in cmd:

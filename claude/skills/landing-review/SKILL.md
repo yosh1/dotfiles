@@ -58,15 +58,15 @@ python3 ~/Documents/github/dotfiles/claude/bin/gate_diff.py --base "$BASE"
 
 ## 4. 別モデルのレビュー（outside voice）
 
-`codex` にログイン済みで、次のどちらかなら、Codex にも同じ差分を読ませる。
+Codex と Devin（ログイン済みのもの）に同じ差分を読ませる。送ってよいのは次のどちらか。
 - 自社開発のリポジトリ（`*/dev/*`・`dotfiles`・`me`）
 - `clients/` 配下で、そのリポジトリの CLAUDE.md に「外部モデルレビュー: 可」とある
 
 ```bash
-codex review --base "$BASE" "本番で壊れるバグだけを file:line と再現条件つきで挙げて。推測の指摘・スタイルの指摘は不要。" 2>&1 | tail -80
+~/Documents/github/dotfiles/claude/bin/outside-review --base "$BASE"   # Codex と Devin を並行で
 ```
 
-Codex の指摘は**そのまま採らない**。1 件ずつコードで確かめ、確かめたものだけ自分の指摘に統合する。
+Codex・Devin の指摘は**そのまま採らない**。1 件ずつコードで確かめ、確かめたものだけ自分の指摘に統合する。
 走らせなかったら理由（未ログイン・クライアント案件で未許可）を報告に書く。
 
 ## 5. 確信度と出力
