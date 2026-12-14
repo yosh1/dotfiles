@@ -58,15 +58,35 @@ run_codex() {
   command -v codex >/dev/null || { echo "## Codex: SKIPPED（未インストール）"; return; }
   echo "## Codex"
   # codex review は --base/--commit と独自の指示文を併用できないので、exec に差分を渡す（読み取り専用）
-  timeout 900 codex exec -s read-only --skip-git-repo-check -C "$ROOT" - < "$TMP/prompt.md" 2>/dev/null | tail -60
+  timeout 900 codex exec -s read-only --skip-git-repo-check -C "$ROOT" - < "$TMP/prompt.md" 2>/dev/null > "$TMP/codex.raw"
+  rc=$?
+  tail -60 "$TMP/codex.raw"
+  [ $rc -eq 124 ] && echo "（Codex: 15 分で打ち切り。指摘が無いという意味ではない）"
+  [ -s "$TMP/codex.raw" ] || echo "（Codex: 出力なし rc=${rc}。指摘が無いという意味ではない）"
 }
 
 run_devin() {
   command -v devin >/dev/null || { echo "## Devin: SKIPPED（未インストール）"; return; }
   echo "## Devin (${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1})"
-  # normal だと読み取り以外のツールがすべて拒否され回答が出ない。smart は読み取りを承認なしで通す
-  timeout 900 devin --model "${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1}" --permission-mode smart \
-    --prompt-file "$TMP/prompt.md" -p 2>&1 | grep -v "^warning: rejected a tool call" | tail -60
+  # normal だと読み取り以外のツールがすべて拒否され回答が出ない。smart は読み取りを承認なしで通すが、
+  # 作業フォルダの編集も承認なしで通す（Devin の指摘・2026-12-15 に実際に書けることを確認）。
+  # そこで読み取りだけを許す設定を一時的に作って渡す（edit・write・Exec を deny）
+  python3 - "$TMP/devin-ro.json" <<'PY'
+import json, os, sys
+src = os.path.expanduser("~/.config/devin/config.json")
+c = json.load(open(src)) if os.path.exists(src) else {}
+c["permission_mode"] = "smart"
+c["permissions"] = {"allow": ["read", "grep", "glob"], "deny": ["edit", "write", "Exec"]}
+c.pop("hooks", None)
+json.dump(c, open(sys.argv[1], "w"))
+PY
+  timeout "${OUTSIDE_REVIEW_DEVIN_TIMEOUT:-900}" devin --config "$TMP/devin-ro.json" --model "${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1}" --permission-mode smart \
+    --prompt-file "$TMP/prompt.md" -p < /dev/null 2>&1 | grep -v "^warning: rejected a tool call" > "$TMP/devin.raw"
+  rc=${PIPESTATUS[0]}
+  tail -60 "$TMP/devin.raw"
+  # 2026-12-15: レビューの依頼でファイルを読み回し、15 分を超えることがあった（簡単な質問には数秒で答える）
+  [ "$rc" -eq 124 ] && echo "（Devin: ${OUTSIDE_REVIEW_DEVIN_TIMEOUT:-900} 秒で打ち切り。指摘が無いという意味ではない）"
+  [ -s "$TMP/devin.raw" ] || echo "（Devin: 出力なし rc=${rc}。指摘が無いという意味ではない）"
 }
 
 { echo "$PROMPT"; echo; echo '差分:'; echo '```diff'; echo "$DIFF" | head -c 400000; echo '```'; } > "$TMP/prompt.md"

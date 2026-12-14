@@ -83,8 +83,15 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
 | Codex（2 回目） | `git -C /tmp/a\ b`（バックスラッシュの空白）を解析できない | 目印に置き換えたあとに `shlex.split` |
 | Devin・Codex（2 回目） | `echo 'Gate-Edit: x'; git commit`・`git commit -m x; echo "Gate-Edit: …"` で通る | 理由はその commit の区間（`-m`・heredoc）か `-F` のファイルにあるときだけ認める |
 | Devin | package.json の `"test": "vitest run \|\| true",` を検出しない | 行末の引用符・カンマを許す |
+| Devin（3 回目） | `cat <<'SQL' \| psql` の DROP が止まらない（`<<` より前しか見ていなかった） | `<<` の行の残りも送り先として見る |
+| Devin（3 回目） | 区切り語が `EOF-1` の heredoc を認識しない | 区切り語に `-`・`.` を許す |
+| Devin（3 回目） | `git commit -m fix # Gate-Edit: …`（シェルのコメント）で通る | 引用符の外の `#` 以降は数えない |
+| Devin（3 回目） | レビュー中の Devin（`smart`）が作業フォルダを書き換えられる。実際に書けることを確かめた | 読み取りだけを許す設定（edit・write・Exec を deny）を一時的に作って渡す。書き込みが拒否されることを確かめた |
+| Codex（3 回目） | 上の `EOF-1` の修正で、`cat <<MSG-1 \| git commit -F -` の開始行ごと隠してコミットを見失う後退を入れた | 開始行は残し、本文と終端行だけを隠す |
 
 検出を広げたあとも、過去 5,045 コミットで止まるのは 39 件（0.8%）のまま。
+
+外部レビューの成績（12/15 の 4 回）: Codex は 3 回で計 4 件、Devin は 4 回のうち 2 回で計 7 件（Codex が見落としたもの）。両方回す価値がある。ただし Devin は差分のレビューで 15 分を超えて終わらないことがあった（同じ時間に簡単な質問には数秒で答えた。原因は未確認）。`outside-review` は打ち切り・出力なしを「指摘なし」と区別して表示する。
 
 `outside-review` 自体も最初は動いていなかった: `codex review --commit` は独自の指示文と併用できない（→ `codex exec -s read-only` に差分を渡す）、Devin の `normal` モードは読み取り以外のツールを全部拒否して回答が出ない（→ `smart`）。
 

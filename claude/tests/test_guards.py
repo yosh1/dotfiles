@@ -187,6 +187,22 @@ class GateEditHookTest(unittest.TestCase):
         out = run_hook("guard-gate-edit.py", self.payload('git commit -m fix; echo "Gate-Edit: unrelated"'))
         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
+    def test_trailer_in_shell_comment_does_not_count(self):
+        # 外部レビュー（Devin 3 回目）の指摘: シェルのコメントはメッセージに入らない
+        out = run_hook("guard-gate-edit.py", self.payload("git commit -m fix # Gate-Edit: bypass"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        # 引用符の中の # は数える
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload('git commit -m "fix #12" -m "Gate-Edit: 理由"')))
+
+    def test_heredoc_piped_into_commit(self):
+        # 外部レビュー（Codex 3 回目）の指摘: 開始行ごと隠してコミットを見失っていた
+        out = run_hook("guard-gate-edit.py", self.payload("cat <<MSG-1 | git commit -F -\nfix\nMSG-1\n"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        ok = "cat <<MSG-1 | git commit -F -\nfix\n\nGate-Edit: 理由\nMSG-1\n"
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(ok)))
+        ok2 = "git commit -F - <<'EOF'\nfix\n\nGate-Edit: 理由\nEOF\n"
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(ok2)))
+
     def test_devin_exec_tool(self):
         # Devin CLI はシェルを tool_name "exec" で渡し、cwd を付けない
         e = dict(os.environ)
@@ -267,6 +283,9 @@ class AutonomyDenyTest(unittest.TestCase):
             f"printf '{sql};' | psql \"$P\"": "deny",
             f'wrangler d1 execute prod --command "{sql}" --remote': "deny",
             f'wrangler d1 execute local --command "{sql}"': None,
+            # 外部レビュー（Devin 3 回目）の指摘
+            f"cat <<'SQL' | psql \"$P\"\n{sql};\nSQL\n": "deny",
+            f"psql \"$P\" <<EOF-1\n{sql};\nEOF-1\n": "deny",
         }
         for cmd, want in cases.items():
             r = self.g.decide("Bash", {"command": cmd})

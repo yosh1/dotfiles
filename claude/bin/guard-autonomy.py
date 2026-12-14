@@ -62,7 +62,8 @@ BASH_DENY = [
 SQL_CLIENT = re.compile(r"\b(?:psql|mysql|mariadb)\b|\bwrangler\b[^\n]*\bd1\s+execute\b[^\n]*--remote\b"
                         r"|\bwrangler\b[^\n]*--remote\b[^\n]*\bd1\s+execute\b", re.I)
 SQL_DROP = re.compile(r"\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE)\b", re.I)
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\s*(?:\n|$)", re.S)
+# 区切り語は EOF-1 のようなハイフン入りも（Devin の指摘）。group 2 は << の行の残り（`<<'SQL' | psql`）
+HEREDOC = re.compile(r"<<-?\s*['\"]?([\w.-]+)['\"]?([^\n]*)\n(.*?)\n\s*\1\s*(?:\n|$)", re.S)
 
 
 def sql_danger(raw: str):
@@ -75,8 +76,9 @@ def sql_danger(raw: str):
       `wrangler d1 execute --command "DROP..." --remote` のフラグ順）
     """
     def repl(m):
-        header = raw[raw.rfind("\n", 0, m.start()) + 1:m.start()]
-        if SQL_CLIENT.search(header) and SQL_DROP.search(m.group(2)):
+        # 送り先は << の前（`psql <<EOF`）にも後ろ（`cat <<EOF | psql`）にもありうる
+        header = raw[raw.rfind("\n", 0, m.start()) + 1:m.start()] + m.group(2)
+        if SQL_CLIENT.search(header) and SQL_DROP.search(m.group(3)):
             raise LookupError
         return " "
     try:

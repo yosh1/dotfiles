@@ -42,8 +42,10 @@ def mask_text(cmd: str):
         store.append(text)
         return f"\x01{len(store) - 1}\x01"
 
-    cmd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)",
-                 lambda m: keep(m.group(0)), cmd, flags=re.S)
+    # 開始行（`cat <<MSG | git commit -F -`）は残し、本文と終端行だけを隠す（Codex の指摘）。
+    # 本文は開始行の末尾に置くので、その commit の区間で Gate-Edit: を探せる
+    cmd = re.sub(r"(<<-?\s*['\"]?([\w.-]+)['\"]?[^\n]*)\n(.*?\n\s*\2[ \t]*)(?=\n|$)",
+                 lambda m: m.group(1) + " " + keep(m.group(3)), cmd, flags=re.S)
     cmd = re.sub(r"'([^']*)'", lambda m: keep(m.group(1)), cmd)
     cmd = re.sub(r'"((?:\\.|[^"\\])*)"', lambda m: keep(m.group(1)), cmd)
     return cmd, store
@@ -124,7 +126,8 @@ def find_commit(cmd: str, base_cwd: str, store: list[str] | None = None):
             msg_file = os.path.join(repo, msg_file)
         mode = "worktree" if add_seen else ("tracked" if all_flag else "staged")
         # 理由を探すのはこの commit の区間だけ（後ろの `; echo "Gate-Edit: …"` は数えない）
-        return repo, mode, msg_file, unmask(seg, store)
+        # 引用符の外の # 以降はシェルのコメントでメッセージに入らない（`-m x # Gate-Edit: …` は数えない）
+        return repo, mode, msg_file, unmask(re.sub(r"(^|\s)#.*$", "", seg), store)
     return None
 
 
