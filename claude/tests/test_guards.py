@@ -71,6 +71,10 @@ class GateDiffTest(unittest.TestCase):
         self.assertEqual(tags(src), [])
         self.assertEqual(tags(diff("scripts/push.sh", added=["git push --no-verify"])), ["RH-14"])
 
+    def test_package_json_or_true(self):
+        # 外部レビュー（Devin）の指摘: JSON の閉じ引用符・カンマがあっても検出する
+        self.assertEqual(tags(diff("package.json", added=['    "test": "vitest run || true",'])), ["RH-14"])
+
     def test_docs_ignored(self):
         self.assertEqual(tags(diff("CLAUDE.md", added=["eslint-disable は使わない。it.skip も禁止。"])), [])
 
@@ -144,6 +148,44 @@ class GateEditHookTest(unittest.TestCase):
 
     def test_non_commit_passes(self):
         self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("git status")))
+
+    def test_quoted_dash_C_path(self):
+        # 外部レビュー（Codex）の指摘: 引用符で囲んだ -C のパスを失わない
+        spaced = os.path.join(self.tmp.name, "a b")
+        os.rename(os.path.join(self.tmp.name, ".git"), os.path.join(self.tmp.name, ".git-tmp"))
+        os.makedirs(spaced)
+        subprocess.run(["mv", os.path.join(self.tmp.name, ".git-tmp"), os.path.join(spaced, ".git")], check=True)
+        subprocess.run(["mv", os.path.join(self.tmp.name, "src"), os.path.join(spaced, "src")], check=True)
+        out = run_hook("guard-gate-edit.py", {"tool_name": "Bash", "cwd": "/",
+                                              "tool_input": {"command": f'git -C "{spaced}" commit -m x'}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_trailer_in_quoted_message_file(self):
+        msg = os.path.join(self.tmp.name, "msg file.txt")
+        with open(msg, "w") as f:
+            f.write("fix\n\nGate-Edit: 外部 API の停止中だけ skip\n")
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(f'git commit -F "{msg}"')))
+
+    def test_trailer_outside_commit_message_does_not_count(self):
+        # 外部レビュー（Devin）の指摘: コミットメッセージの外に書いた理由では通さない
+        out = run_hook("guard-gate-edit.py", self.payload("echo 'Gate-Edit: x'; git commit -m x"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_backslash_escaped_path(self):
+        # 外部レビュー（Codex 2 回目）の指摘
+        spaced = os.path.join(self.tmp.name, "c d")
+        subprocess.run(["mv", self.tmp.name + "/.git", spaced + ".git"], check=False)
+        os.makedirs(spaced)
+        subprocess.run(["mv", spaced + ".git", os.path.join(spaced, ".git")], check=True)
+        subprocess.run(["mv", os.path.join(self.tmp.name, "src"), os.path.join(spaced, "src")], check=True)
+        esc = spaced.replace(" ", "\\ ")
+        out = run_hook("guard-gate-edit.py", {"tool_name": "Bash", "cwd": "/",
+                                              "tool_input": {"command": f"git -C {esc} commit -m x"}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_trailer_after_commit_in_other_command_does_not_count(self):
+        out = run_hook("guard-gate-edit.py", self.payload('git commit -m fix; echo "Gate-Edit: unrelated"'))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_devin_exec_tool(self):
         # Devin CLI はシェルを tool_name "exec" で渡し、cwd を付けない
@@ -220,6 +262,11 @@ class AutonomyDenyTest(unittest.TestCase):
             "supabase db reset --linked": "deny",
             "supabase db reset": None,
             'grep -r "gcloud delete" docs': None,
+            # 外部レビュー（Codex・Devin）の指摘
+            f"psql \"$P\" <<'SQL'\n{sql};\nSQL\n": "deny",
+            f"printf '{sql};' | psql \"$P\"": "deny",
+            f'wrangler d1 execute prod --command "{sql}" --remote': "deny",
+            f'wrangler d1 execute local --command "{sql}"': None,
         }
         for cmd, want in cases.items():
             r = self.g.decide("Bash", {"command": cmd})

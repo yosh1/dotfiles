@@ -27,33 +27,62 @@ from gate_diff import BLOCKING, format_tags, scan  # noqa: E402
 TRAILER = re.compile(r"Gate-Edit:\s*\S", re.I)
 
 
-def strip_text(cmd: str) -> str:
-    """heredoc 本文と引用符の中身を消す（`claude -p "...git commit..."` などで誤検知しない）。"""
-    cmd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", cmd, flags=re.S)
-    cmd = re.sub(r"'[^']*'", "''", cmd)
-    cmd = re.sub(r'"(?:\\.|[^"\\])*"', '""', cmd)
-    return cmd
+PH = re.compile(r"\x01(\d+)\x01")
+
+
+def mask_text(cmd: str):
+    """heredoc 本文と引用符の中身を目印に置き換える（`claude -p "...git commit..."` で誤検知しない）。
+
+    中身は捨てずに store に取っておき、パス（`git -C "/a b"`・`-F "/tmp/msg"`）と
+    コミットメッセージの判定では元に戻して使う（2026-12-15 外部レビューの指摘で直した）。
+    """
+    store: list[str] = []
+
+    def keep(text: str) -> str:
+        store.append(text)
+        return f"\x01{len(store) - 1}\x01"
+
+    cmd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)",
+                 lambda m: keep(m.group(0)), cmd, flags=re.S)
+    cmd = re.sub(r"'([^']*)'", lambda m: keep(m.group(1)), cmd)
+    cmd = re.sub(r'"((?:\\.|[^"\\])*)"', lambda m: keep(m.group(1)), cmd)
+    return cmd, store
+
+
+def unmask(text: str, store: list[str]) -> str:
+    for _ in range(5):  # 引用符の中の heredoc など、入れ子を戻す
+        new = PH.sub(lambda m: store[int(m.group(1))], text)
+        if new == text:
+            break
+        text = new
+    return text
 
 
 def split_segments(cmd: str):
-    # heredoc を含むコマンドでも区切りが崩れないよう、行と && ; で粗く分ける
-    return re.split(r"&&|;|\n|\|\|", cmd)
+    """(開始位置, 区間) の列。行と && ; || で粗く分ける。"""
+    out, pos = [], 0
+    for m in re.finditer(r"&&|;|\n|\|\|", cmd + "\n"):
+        out.append((pos, cmd[pos:m.start()]))
+        pos = m.end()
+    return out
 
 
-def find_commit(cmd: str, base_cwd: str):
-    """(repo_dir, mode, msg_file) を返す。git commit が無ければ None。
+def find_commit(cmd: str, base_cwd: str, store: list[str] | None = None):
+    """(repo_dir, mode, msg_file, msg_text) を返す。git commit が無ければ None。
 
+    cmd は mask_text 済みの文字列。msg_text は commit 以降を元に戻したもの（Gate-Edit: を探す範囲）。
     mode: "staged"（staged だけ）/ "tracked"（-a。追跡中の変更すべて）/
           "worktree"（同じコマンドの中で先に git add している。hook は実行前に走るので
           まだ staged になっていない。未追跡ファイルも含めて見る）
     """
+    store = store or []
     cwd = base_cwd
     add_seen = False
-    for seg in split_segments(cmd):
+    for start, seg in split_segments(cmd):
         s = seg.strip()
         m = re.match(r"^cd\s+(\S+)\s*$", s)
         if m:
-            p = os.path.expanduser(m.group(1).strip("'\""))
+            p = os.path.expanduser(unmask(m.group(1), store))
             cwd = p if os.path.isabs(p) else os.path.join(cwd, p)
             continue
         if re.search(r"\bgit\b.*\badd\b", s) and not re.search(r"\bcommit\b", s):
@@ -61,10 +90,11 @@ def find_commit(cmd: str, base_cwd: str):
             continue
         if not re.search(r"\bgit\b.*\bcommit\b", s):
             continue
-        try:
-            toks = shlex.split(s, posix=True)
+        try:  # バックスラッシュで逃がした空白（`-C /tmp/a\\ b`）も解く。目印は空白・引用符を含まない
+            raw_toks = shlex.split(s, posix=True)
         except ValueError:
-            toks = s.split()
+            raw_toks = s.split()
+        toks = [unmask(t, store) for t in raw_toks]
         if "git" not in toks:
             continue
         i = toks.index("git")
@@ -93,7 +123,8 @@ def find_commit(cmd: str, base_cwd: str):
         if msg_file and not os.path.isabs(msg_file):
             msg_file = os.path.join(repo, msg_file)
         mode = "worktree" if add_seen else ("tracked" if all_flag else "staged")
-        return repo, mode, msg_file
+        # 理由を探すのはこの commit の区間だけ（後ろの `; echo "Gate-Edit: …"` は数えない）
+        return repo, mode, msg_file, unmask(seg, store)
     return None
 
 
@@ -124,11 +155,13 @@ def main():
     cmd = (data.get("tool_input") or {}).get("command", "")
     if "commit" not in cmd or "git" not in cmd:
         return 0
-    found = find_commit(strip_text(cmd), data.get("cwd") or os.getcwd())
+    masked, store = mask_text(cmd)
+    found = find_commit(masked, data.get("cwd") or os.getcwd(), store)
     if not found:
         return 0
-    repo, mode, msg_file = found
-    if TRAILER.search(cmd):
+    repo, mode, msg_file, msg_text = found
+    # 理由はコミットメッセージ（commit 以降の -m・heredoc）か -F のファイルにあるときだけ認める
+    if TRAILER.search(msg_text):
         return 0
     if msg_file:
         try:

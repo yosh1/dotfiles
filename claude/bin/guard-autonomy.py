@@ -58,13 +58,36 @@ BASH_DENY = [
     (r"\bvercel\b[^;&|\n]*\s(?:remove|rm)\b", "Vercel のデプロイ・プロジェクト削除（段階 0）"),
 ]
 
-# 引用符の中を見ないと分からないもの（SQL）。生のコマンド文字列で判定する
-RAW_DENY = [
-    (r"\b(?:psql|mysql|mariadb)\b[^\n]*\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE)\b",
-     "SQL クライアントからの DROP / TRUNCATE（段階 0。本番データの削除）"),
-    (r"\bwrangler\b[^\n]*\bd1\s+execute\b[^\n]*--remote[^\n]*\b(?:DROP\s+TABLE|TRUNCATE)\b",
-     "本番 D1 の DROP（段階 0）"),
-]
+# 引用符・heredoc・パイプの中を見ないと分からないもの（SQL）。生のコマンド文字列で判定する
+SQL_CLIENT = re.compile(r"\b(?:psql|mysql|mariadb)\b|\bwrangler\b[^\n]*\bd1\s+execute\b[^\n]*--remote\b"
+                        r"|\bwrangler\b[^\n]*--remote\b[^\n]*\bd1\s+execute\b", re.I)
+SQL_DROP = re.compile(r"\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE)\b", re.I)
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\s*(?:\n|$)", re.S)
+
+
+def sql_danger(raw: str):
+    """SQL クライアント（psql・mysql・本番 D1）に DROP / TRUNCATE が渡るかを見る。
+
+    2026-12-15 外部レビュー（Codex・Devin）の指摘で直した:
+    - heredoc は、送り先が SQL クライアントなら本文も見る（`psql <<EOF ... DROP`）。
+      それ以外（ファイルへの書き込み・テストコード）は本文を外す
+    - 同じ行のどこかに SQL クライアントと DROP があれば止める（`printf 'DROP...' | psql`、
+      `wrangler d1 execute --command "DROP..." --remote` のフラグ順）
+    """
+    def repl(m):
+        header = raw[raw.rfind("\n", 0, m.start()) + 1:m.start()]
+        if SQL_CLIENT.search(header) and SQL_DROP.search(m.group(2)):
+            raise LookupError
+        return " "
+    try:
+        rest = HEREDOC.sub(repl, raw)
+    except LookupError:
+        return "SQL クライアントへの heredoc に DROP / TRUNCATE（段階 0。本番データの削除）"
+    for line in rest.splitlines():
+        if SQL_CLIENT.search(line) and SQL_DROP.search(line):
+            return "SQL クライアントからの DROP / TRUNCATE（段階 0。本番データの削除）"
+    return None
+
 
 BASH_ASK = [
     (r"\bgh\b\s+pr\s+merge\b", "PR のマージは依頼の範囲でだけ（自動マージは CI に任せる）"),
@@ -98,11 +121,9 @@ CAL_WRITE = {"mcp__claude_ai_Google_Calendar__create_event", "mcp__claude_ai_Goo
 def decide(tool: str, inp: dict):
     if tool in ("Bash", "exec"):  # exec = Devin CLI
         raw = inp.get("command", "")
-        # heredoc の本文（テストコード・ファイルへの書き込み）は実行される SQL ではないので外す
-        raw = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", raw, flags=re.S)
-        for pat, why in RAW_DENY:
-            if re.search(pat, raw, re.I):
-                return "deny", why
+        why = sql_danger(raw)
+        if why:
+            return "deny", why
         cmd = strip_text(raw)
         for pat, why in BASH_DENY:
             if re.search(pat, cmd):

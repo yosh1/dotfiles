@@ -71,6 +71,23 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
   - 確認: 使い捨てリポジトリで `it.skip` を含む `git add -A && git commit` を、Claude Code（`claude -p`）・Codex（`codex exec`）・Devin（`devin -p`）にそれぞれ実行させ、3 つとも hook に止められてコミットが作られないことを確かめた。hook を足す前の Devin では、同じコミットが通っていた。
   - freeze は Claude Code だけ（Devin・Codex のセッション ID と編集ツールには未対応）。
 
+### 外部レビューで見つかって直した穴（2026-12-15）
+
+移植したコード自体を `outside-review` で Codex・Devin に読ませ、出た指摘を 1 件ずつコードで確かめて直した。指摘はどれも本物だった。それぞれ回帰テストにし、直す前の版で落ちることも確かめた。
+
+| 指摘元 | 穴 | 直し方 |
+|---|---|---|
+| Codex・Devin | `psql <<EOF` の本文の `DROP TABLE` が止まらない（テストコードでの誤検知を避けるため heredoc を外していた） | 送り先が SQL クライアントの heredoc は本文も見る |
+| Devin | `printf 'DROP…' \| psql`、`wrangler d1 execute --command "DROP…" --remote`（フラグ順）が止まらない | 同じ行に SQL クライアントと DROP があれば順序によらず止める |
+| Codex | `git -C "/a b"`・`-F "/tmp/msg"` の引用符内パスが消え、別のリポジトリを検査する | 引用符の中身を目印に置き換えて保持し、パスでは元に戻す |
+| Codex（2 回目） | `git -C /tmp/a\ b`（バックスラッシュの空白）を解析できない | 目印に置き換えたあとに `shlex.split` |
+| Devin・Codex（2 回目） | `echo 'Gate-Edit: x'; git commit`・`git commit -m x; echo "Gate-Edit: …"` で通る | 理由はその commit の区間（`-m`・heredoc）か `-F` のファイルにあるときだけ認める |
+| Devin | package.json の `"test": "vitest run \|\| true",` を検出しない | 行末の引用符・カンマを許す |
+
+検出を広げたあとも、過去 5,045 コミットで止まるのは 39 件（0.8%）のまま。
+
+`outside-review` 自体も最初は動いていなかった: `codex review --commit` は独自の指示文と併用できない（→ `codex exec -s read-only` に差分を渡す）、Devin の `normal` モードは読み取り以外のツールを全部拒否して回答が出ない（→ `smart`）。
+
 ## 入れなかったもの
 
 | 対象 | 理由 |

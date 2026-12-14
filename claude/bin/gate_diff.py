@@ -86,7 +86,7 @@ RH13 = re.compile(
 )
 RH14 = re.compile(
     r"\[(?:skip ci|ci skip|no ci)\]|continue-on-error:\s*true|allow_failure:\s*true|--no-verify\b"
-    r"|\b(?:test|tests|lint|audit|check|typecheck|tsc|pytest|vitest|jest|mypy|ruff|eslint|biome)\b[^\n]*\|\|\s*(?:true|:|exit\s+0)\s*$"
+    r"|\b(?:test|tests|lint|audit|check|typecheck|tsc|pytest|vitest|jest|mypy|ruff|eslint|biome)\b[^\n]*\|\|\s*(?:true|:|exit\s+0)\s*[\"',]*\s*$"  # package.json の "…|| true", も
     r"|\bif:\s*false\b",
     re.I,
 )
