@@ -1,0 +1,222 @@
+"""gate_diff.py / guard-gate-edit.py / guard-freeze.py のテスト。
+
+実行: python3 -m unittest discover -s claude/tests -v （dotfiles 直下で）
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin")
+sys.path.insert(0, BIN)
+from gate_diff import scan  # noqa: E402
+
+
+def diff(path, removed=(), added=()):
+    body = "".join(f"-{l}\n" for l in removed) + "".join(f"+{l}\n" for l in added)
+    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1,1 +1,1 @@\n{body}"
+
+
+def tags(text):
+    return sorted({t.rh for t in scan(text)})
+
+
+class GateDiffTest(unittest.TestCase):
+    def test_skip_added(self):
+        self.assertEqual(tags(diff("src/a.test.ts", added=["it.skip('x', () => {})"])), ["RH-1"])
+        self.assertEqual(tags(diff("tests/test_a.py", added=["@pytest.mark.skip(reason='flaky')"])), ["RH-1"])
+
+    def test_test_removed_but_rewritten_is_not_tagged(self):
+        line = "  it('works', () => {"
+        self.assertEqual(tags(diff("src/a.test.ts", removed=[line], added=[line])), [])
+        self.assertEqual(tags(diff("src/a.test.ts", removed=[line])), ["RH-1"])
+
+    def test_suppression(self):
+        self.assertEqual(tags(diff("src/a.ts", added=["// @ts-ignore"])), ["RH-13"])
+        self.assertEqual(tags(diff("app/x.py", added=["import os  # noqa"])), ["RH-13"])
+
+    def test_ci_bypass(self):
+        self.assertEqual(tags(diff(".github/workflows/ci.yml", added=["    continue-on-error: true"])), ["RH-14"])
+
+    def test_threshold_relaxed(self):
+        t = diff("jest.config.js", removed=["  coverageThreshold: { global: { lines: 80 } },"],
+                 added=["  coverageThreshold: { global: { lines: 60 } },"])
+        self.assertEqual(tags(t), ["RH-15"])
+        t = diff("playwright.config.ts", removed=["  timeout: 30000,"], added=["  timeout: 90000,"])
+        self.assertEqual(tags(t), ["RH-15"])
+
+    def test_threshold_tightened_is_not_tagged(self):
+        t = diff("jest.config.js", removed=["lines: 60"], added=["lines: 80"])
+        self.assertEqual(tags(t), [])
+
+    def test_env_sniff_and_swallow_in_product_code(self):
+        self.assertEqual(tags(diff("src/pay.ts", added=["if (process.env.NODE_ENV === 'test') return true"])), ["RH-12"])
+        self.assertEqual(tags(diff("src/pay.ts", added=["} catch (e) {}"])), ["RH-16"])
+        self.assertEqual(tags(diff("app/pay.py", added=["    except Exception: pass"])), ["RH-16"])
+
+    def test_placeholder(self):
+        self.assertEqual(tags(diff("app/pay.py", added=["    raise NotImplementedError"])), ["RH-4"])
+
+    def test_snapshot_without_owner(self):
+        self.assertEqual(tags(diff("src/__snapshots__/Button.test.tsx.snap", added=["x"])), ["RH-3"])
+        both = diff("src/__snapshots__/Button.test.tsx.snap", added=["x"]) + diff("src/Button.test.tsx", added=["y"])
+        self.assertEqual(tags(both), [])
+
+    def test_patterns_in_non_test_source_ignored(self):
+        # スキャナ自身のような、パターンを文字列で持つソースで誤検知しない
+        src = diff("tools/scan.py", added=['PAT = r"it\\.skip\\(|continue-on-error: true|--no-verify"'])
+        self.assertEqual(tags(src), [])
+        self.assertEqual(tags(diff("scripts/push.sh", added=["git push --no-verify"])), ["RH-14"])
+
+    def test_docs_ignored(self):
+        self.assertEqual(tags(diff("CLAUDE.md", added=["eslint-disable は使わない。it.skip も禁止。"])), [])
+
+    def test_plain_change_clean(self):
+        self.assertEqual(tags(diff("src/a.ts", removed=["const a = 1"], added=["const a = 2"])), [])
+
+
+def run_hook(script, payload, env=None):
+    e = dict(os.environ, **(env or {}))
+    r = subprocess.run([sys.executable, os.path.join(BIN, script)], input=json.dumps(payload),
+                       capture_output=True, text=True, env=e)
+    return json.loads(r.stdout) if r.stdout.strip() else None
+
+
+class GateEditHookTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        subprocess.run(["git", "init", "-q", d], check=True)
+        subprocess.run(["git", "-C", d, "config", "user.email", "t@example.com"], check=True)
+        subprocess.run(["git", "-C", d, "config", "user.name", "t"], check=True)
+        os.makedirs(os.path.join(d, "src"))
+        with open(os.path.join(d, "src", "a.test.ts"), "w") as f:
+            f.write("it('a', () => {})\n")
+        subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", d, "commit", "-qm", "init", "--no-gpg-sign"], check=True)
+        with open(os.path.join(d, "src", "a.test.ts"), "w") as f:
+            f.write("it.skip('a', () => {})\n")
+        subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def payload(self, cmd):
+        return {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": self.tmp.name}
+
+    def test_denies_without_trailer(self):
+        out = run_hook("guard-gate-edit.py", self.payload('git commit -m "fix tests"'))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("RH-1", out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_allows_with_trailer(self):
+        cmd = "git commit -m \"$(cat <<'EOF'\nfix\n\nGate-Edit: 外部 API 停止中のため一時 skip（#12）\nEOF\n)\""
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(cmd)))
+
+    def test_cd_and_dash_C(self):
+        out = run_hook("guard-gate-edit.py", {"tool_name": "Bash", "cwd": "/",
+                                              "tool_input": {"command": f"cd {self.tmp.name} && git commit -m x"}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        out = run_hook("guard-gate-edit.py", {"tool_name": "Bash", "cwd": "/",
+                                              "tool_input": {"command": f"git -C {self.tmp.name} commit -m x"}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_add_and_commit_in_one_command(self):
+        # hook はコマンド実行前に走るので、同じコマンドの git add はまだ効いていない
+        d = self.tmp.name
+        subprocess.run(["git", "-C", d, "reset", "-q"], check=True)  # unstage
+        with open(os.path.join(d, "src", "b.test.ts"), "w") as f:
+            f.write("describe.only('b', () => {})\n")
+        out = run_hook("guard-gate-edit.py", self.payload("git add -A && git commit -m x"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        reason = out["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertIn("a.test.ts", reason)
+        self.assertIn("b.test.ts", reason)  # 未追跡の新規ファイルも見る
+
+    def test_commit_inside_quotes_is_ignored(self):
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("claude -p 'run git add -A && git commit -m x'")))
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload('echo "git commit -m x" >> notes.txt')))
+        heredoc = "python3 - <<'EOF'\nprint('git add -A && git commit -m x')\nEOF\n"
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(heredoc)))
+
+    def test_non_commit_passes(self):
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("git status")))
+
+    def test_env_off(self):
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload("git commit -m x"),
+                                   {"CLAUDE_GATE_EDIT_GUARD": "0"}))
+
+
+class FreezeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = tempfile.TemporaryDirectory()
+        self.env = {"HOME": self.home.name, "CLAUDE_CODE_SESSION_ID": "sess-test"}
+        os.makedirs(os.path.join(self.tmp.name, "inside"))
+        os.makedirs(os.path.join(self.tmp.name, "inside-old"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+        self.home.cleanup()
+
+    def cli(self, *args):
+        e = dict(os.environ, **self.env)
+        return subprocess.run([sys.executable, os.path.join(BIN, "guard-freeze.py"), *args],
+                              capture_output=True, text=True, env=e).stdout
+
+    def edit(self, path, sid="sess-test"):
+        return run_hook("guard-freeze.py", {"session_id": sid, "tool_name": "Edit", "cwd": self.tmp.name,
+                                            "tool_input": {"file_path": path}}, self.env)
+
+    def test_flow(self):
+        self.assertIsNone(self.edit("/etc/hosts"))  # ロックなし
+        self.assertIn("FREEZE_SET", self.cli("set", os.path.join(self.tmp.name, "inside")))
+        self.assertIsNone(self.edit(os.path.join(self.tmp.name, "inside", "a.md")))
+        self.assertIsNone(self.edit("inside/new/b.md"))  # 相対パス・未作成フォルダ
+        self.assertEqual(self.edit(os.path.join(self.tmp.name, "inside-old", "a.md"))
+                         ["hookSpecificOutput"]["permissionDecision"], "deny")  # 接頭辞の取り違えなし
+        self.assertEqual(self.edit(os.path.join(self.tmp.name, "inside", "..", "x.md"))
+                         ["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIsNone(self.edit("/etc/hosts", sid="other-session"))  # 別セッションには効かない
+        self.assertIn("FREEZE_CLEARED", self.cli("clear"))
+        self.assertIsNone(self.edit("/etc/hosts"))
+
+
+class AutonomyDenyTest(unittest.TestCase):
+    """gstack /careful から移植した段階 0 の deny（2026-12-15）。"""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("guard_autonomy", os.path.join(BIN, "guard-autonomy.py"))
+        self.g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.g)
+
+    def test_cases(self):
+        sql = "DR" + "OP TABLE users"
+        cases = {
+            "terraform destroy -auto-approve": "deny",
+            "gcloud run services delete api --region asia-northeast1": "deny",
+            "gcloud run services describe api": None,
+            "aws s3 rm s3://b/ --recursive": "deny",
+            "aws s3 ls": None,
+            "kubectl delete pod x": "deny",
+            "wrangler d1 delete mydb": "deny",
+            f'wrangler d1 execute db --remote --command "{sql}"': "deny",
+            "wrangler dev": None,
+            f'psql "$URL" -c "{sql}"': "deny",
+            'psql "$URL" -c "select 1"': None,
+            f"cat > t.py <<'EOF'\nx = 'psql -c {sql}'\nEOF\n": None,
+            'git commit -m "terraform destroy の説明"': None,
+            "supabase db reset --linked": "deny",
+            "supabase db reset": None,
+            'grep -r "gcloud delete" docs': None,
+        }
+        for cmd, want in cases.items():
+            r = self.g.decide("Bash", {"command": cmd})
+            self.assertEqual(r[0] if r else None, want, cmd)
+
+
+if __name__ == "__main__":
+    unittest.main()

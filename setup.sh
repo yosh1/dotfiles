@@ -80,6 +80,16 @@ ok ".editorconfig linked"
 # Claude Code
 ln -sf "$DOTFILES/claude/CLAUDE.md"    ~/.claude/CLAUDE.md
 ln -sf "$DOTFILES/claude/settings.json" ~/.claude/settings.json
+mkdir -p ~/.claude/skills
+for d in "$DOTFILES"/claude/skills/*/; do
+  name=$(basename "$d")
+  # 同名の別スキル（実体のフォルダ）があれば上書きしない
+  if [ -e ~/.claude/skills/"$name" ] && [ ! -L ~/.claude/skills/"$name" ]; then
+    warn "~/.claude/skills/$name は既存のため skip"
+  else
+    ln -sfn "${d%/}" ~/.claude/skills/"$name"
+  fi
+done
 ok "Claude Code config linked"
 
 # Cursor

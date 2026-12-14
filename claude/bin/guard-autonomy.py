@@ -46,6 +46,24 @@ BASH_DENY = [
      "ホーム・ルートの再帰削除（段階 0）"),
     (r"\brm\s+-\w*[rR]\w*\s+(?:-\S+\s+)*" + HOME_GH + r"(?:/[^/\s]+)?/?(?:\s|$)",
      "リポジトリ丸ごとの削除（段階 0）"),
+    # 2026-12-15 gstack /careful から移植: クラウド資源・本番データの削除（段階 0）
+    (r"\bterraform\b[^;&|\n]*\b(?:destroy\b|apply\b[^;&|\n]*-destroy\b)", "terraform destroy（段階 0）"),
+    (r"\bgcloud\b[^;&|\n]*\sdelete\b", "GCP の資源削除（段階 0。Cloud Run・SQL・プロジェクトなど）"),
+    (r"\baws\b[^;&|\n]*\s(?:delete-[\w-]+|terminate-instances|rb)\b", "AWS の資源削除（段階 0）"),
+    (r"\baws\b\s+s3\s+rm\b[^;&|\n]*--recursive", "S3 の再帰削除（段階 0）"),
+    (r"\bkubectl\b[^;&|\n]*\sdelete\b", "kubectl delete（段階 0）"),
+    (r"\bwrangler\b[^;&|\n]*\b(?:d1|r2\s+bucket|kv\s+namespace|queues|vectorize)\s+delete\b", "Cloudflare のデータ資源の削除（段階 0）"),
+    (r"\bwrangler\b\s+delete\b", "Cloudflare Worker の削除（段階 0）"),
+    (r"\bsupabase\b[^;&|\n]*\bdb\s+reset\b[^;&|\n]*--linked", "リンク先（本番系）Supabase の DB リセット（段階 0）"),
+    (r"\bvercel\b[^;&|\n]*\s(?:remove|rm)\b", "Vercel のデプロイ・プロジェクト削除（段階 0）"),
+]
+
+# 引用符の中を見ないと分からないもの（SQL）。生のコマンド文字列で判定する
+RAW_DENY = [
+    (r"\b(?:psql|mysql|mariadb)\b[^\n]*\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE)\b",
+     "SQL クライアントからの DROP / TRUNCATE（段階 0。本番データの削除）"),
+    (r"\bwrangler\b[^\n]*\bd1\s+execute\b[^\n]*--remote[^\n]*\b(?:DROP\s+TABLE|TRUNCATE)\b",
+     "本番 D1 の DROP（段階 0）"),
 ]
 
 BASH_ASK = [
@@ -79,7 +97,13 @@ CAL_WRITE = {"mcp__claude_ai_Google_Calendar__create_event", "mcp__claude_ai_Goo
 
 def decide(tool: str, inp: dict):
     if tool == "Bash":
-        cmd = strip_text(inp.get("command", ""))
+        raw = inp.get("command", "")
+        # heredoc の本文（テストコード・ファイルへの書き込み）は実行される SQL ではないので外す
+        raw = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", raw, flags=re.S)
+        for pat, why in RAW_DENY:
+            if re.search(pat, raw, re.I):
+                return "deny", why
+        cmd = strip_text(raw)
         for pat, why in BASH_DENY:
             if re.search(pat, cmd):
                 return "deny", why

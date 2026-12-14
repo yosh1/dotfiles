@@ -1,0 +1,79 @@
+# gstack の取り込み（2026-12-15）
+
+改野: 「各レポジトリについて、gstack についてリサーチしたうえで必要な部分をどんどん取り込んで」（2026-12-15）。
+
+## gstack とは
+
+- <https://github.com/garrytan/gstack>（MIT, Garry Tan / YC）。Claude Code・Codex 用のスキル集と hook。調べた版: `b5ba2ab`（2026-12-14）。
+- 流れ: `/office-hours`（作る前に問い詰める）→ `/autoplan`（計画レビュー）→ 実装 → `/review` → `/qa` → `/gstack-ship`（PR）。危険コマンドの guard と編集ロック（`/freeze`）を hook で持つ。
+- 特徴は**自分のスキルを公開で計測し、素のプロンプトに負けたものを消す**こと（`/cso` セキュリティ監査・`/investigate` デバッグは削除済み）。
+
+### 計測で効果が出ているもの（2026-11、gstack README・gstack-evals）
+
+| 対象 | 結果 | 注意点 |
+|---|---|---|
+| `/gstack-ship` のレビューパネル | 仕込んだバグの検出 78.9% 対 素のレビュー 42.2%（Opus 5.5） | 費用は約 2.4 倍。題材が gstack 自身の PR |
+| 別モデル（Codex）のレビューを足す | +10〜14pt | |
+| 危険コマンドの guard | 破壊的コマンドの 98.1% を検出、無害なものの誤検出 0.39% | 題材の 98% がコンテナ管理作業 |
+| `/review` の手順 | ブロッキングバグの指摘 +22.6pt | 費用 8.9 倍。追試では手順を完走しないことがあった |
+| 計画レビュー（`/autoplan` など） | **効果は未確認** | 「考える型」として使う、と本家も書いている |
+
+## 取り込んだもの
+
+すべて `dotfiles/claude/` に置き、全リポジトリで効くようにした（`~/.claude/skills/` へ symlink、hook は `settings.json`）。
+本体（`./setup`）は入れていない。理由は下の「入れなかったもの」。
+
+| gstack | ここでの名前 | 置き場 | 変えた点 |
+|---|---|---|---|
+| Gate Integrity（`gstack-gate-diff`） | `gate_diff.py` ＋ hook `guard-gate-edit.py` | `bin/` | **コミット時に止める**仕組みにした。下記 |
+| `/review` | Skill `landing-review` | `skills/landing-review/` | 日本語化。チェックリストを Node/Python/D1/Supabase 中心に簡略化。Codex のレビューは会社・案件で可否を分けた |
+| `/gstack-ship` | Skill `ship-pr` | `skills/ship-pr/` | マージしない。PR 本文に「確かめたこと／確かめていないこと」。組み込みの `/ship` とは別 |
+| `/build-check` | Skill `build-check` | `skills/build-check/` | 専用 CLI ではなく、リポジトリが宣言したコマンドを探して回す |
+| `/qa` | Skill `qa` | `skills/qa/` | ブラウザは Playwright MCP、ログインは op-login。本番は読み取りと可逆な操作だけ |
+| `/office-hours` | Skill `office-hours` | `skills/office-hours/` | 設計メモをその会社のリポジトリの `docs/design/` に残す。顧客名を検索に出さない |
+| `/autoplan`・`/plan-ceo-review`・`/plan-eng-review` | Skill `plan-review` | `skills/plan-review/` | 3 つを 1 つに。効果未確認なので軽くした |
+| `/freeze`・`/unfreeze` | Skill `freeze` ＋ hook `guard-freeze.py` | | **セッションごと**の状態にした（並行セッションを止めない）。会社をまたいだ編集の事故防止に使う |
+| `/careful` | 既存の `guard-autonomy.py` に追記 | `bin/` | 足りなかったクラウド削除（terraform destroy・gcloud/aws/kubectl/wrangler の delete・Supabase の本番リセット・Vercel の削除・SQL の DROP/TRUNCATE）を段階 0 の deny に追加 |
+| `/retro` | Skill `retro` | `skills/retro/` | 会社ごとに分けて集計。全社のときは `me/` に索引だけ |
+| ETHOS（Honest Work・Attack the Premise・ゼロ件の緑） | `CLAUDE.md`「AI の出力を完了とする条件」に 2 行 | | 既存ルールとほぼ同じ趣旨なので、足りない 2 点だけ |
+
+### Gate Integrity をコミット時に止める（`guard-gate-edit.py`）
+
+CLAUDE.md の「テストを通すためにテストや仕様を曲げない」は文章だけだった。gstack はこれを `/review`・`/ship` の中で読むだけだが、ここでは**毎回効くよう PreToolUse hook にした**（CLAUDE.md「毎回必ず守らせたいことは hook で止める」）。
+
+- `git commit` の直前に、コミットされる差分を走査する。次のタグがあり、コミットメッセージに `Gate-Edit: <理由>` 行が無ければ deny。
+  - RH-1 テストの skip・only、テスト本数の減少（書き換え・並べ替えは数えない）
+  - RH-3 スナップショットだけの更新
+  - RH-14 CI の迂回（`continue-on-error: true`・`[skip ci]`・`--no-verify`・`pnpm test || true` など）
+  - RH-15 timeout・retry を上げる、coverage・threshold を下げる、厳密な一致を範囲に緩める
+- RH-4（プレースホルダ）・RH-12（テスト環境での分岐）・RH-13（抑制コメント）・RH-16（例外の握りつぶし）は**止めない**。`landing-review` で読む材料にする。
+- 理由のある緩和（機能ごとテストを消した・測定した）は `Gate-Edit:` に書けば通る。理由が履歴に残る。
+- 緊急時は `CLAUDE_GATE_EDIT_GUARD=0` で起動すると外れる。
+
+**実データでの確認（2026-12-15）**: `preferred-inc/dev`・`aiosoken/dev`・`newcreator-org/dev`・`me/dev`・`preferred-inc/clients`・`aiosoken/clients` の各リポジトリ直近 60 コミット、計 5,043 コミットに当てた。
+
+- 最初の版はタグ付きが 451 件（8.9%）。多かったのは `.catch(() => null)`・`biome-ignore <理由>`・`forbidOnly: !!process.env.CI`・テスト名の書き換えで、止める対象にすると日常の作業を妨げる。
+- 止める対象を上の 4 種に絞り、テストは本数が減ったときだけ数え、skip/only はテストファイル・迂回は CI とスクリプトだけで見るようにして **39 件（0.8%）**。
+- 中身: `pnpm test || true`（ai-driven-crm の CI がテスト失敗を無視していた）、`npm audit || true`（dakoku・lms・mirabo-app・nippo）、`continue-on-error: true`（adax・kirico・storeos）、テストの削除、timeout の引き上げなど。理由を書いてから通すべき変更に当たっている。
+- **実際のセッションでの確認**: 新しい `claude -p` のセッションに `git add -A && git commit` をさせ、`it.skip` を含むコミットが hook で止まり、コミットが作られないことを確かめた。freeze も範囲外の Write が止まり、範囲内は通ることを確かめた。
+- 作る途中で見つけて直した穴: ①hook はコマンドの実行前に走るため、同じコマンド内の `git add -A` がまだ効いておらず差分が空に見えた → 同じコマンドで add していれば作業ツリーと未追跡ファイルを見る。②`claude -p "…git commit…"` や heredoc の中の文字列で止めた → 引用符・heredoc の中は判定しない。③新しい SQL の deny が、テストを書く heredoc の中の `DROP TABLE` で止めた → heredoc の本文は判定しない。
+- テストは `claude/tests/test_guards.py`（`python3 -m unittest discover -s claude/tests`）。ただしこれは自分で書いたテストなので、根拠は上の実データの再生のほうに置く。
+
+## 入れなかったもの
+
+| 対象 | 理由 |
+|---|---|
+| gstack 本体（`./setup`） | 更新確認・別モデルレビューが既定で有効、`~/.claude/settings.json` を書き換える、Bun が要る。会社ごとの分離ルール（全社共通ルール 7）と既存の guard・Playwright MCP・op-login と二重になる。必要な考え方だけ移した |
+| `/browse`・`connect-chrome` などブラウザ系 | Playwright MCP に統一済み（CLAUDE.md） |
+| `/cso`（削除済み）・`/investigate`（削除済み） | 本家の計測で素のプロンプトに負けた。セキュリティは「このリポジトリのセキュリティ上の問題を監査して」と素で頼むか、組み込みの `/security-review` |
+| `/land-and-deploy`・`/canary` | マージ・デプロイは段階 2 以上。各社の `docs/pr-merge-policy.md` と CI に任せる |
+| `/captain`・Capy・crew | Capy は使っていない。並行作業は既存の worktree スキル・Agent Teams で足りる |
+| iOS 系・design 系（`/design-review` など） | 対象のリポジトリが少ない。デザインは preferred-ui の MCP・スキルがある |
+| `setup-gbrain`・`sync-gbrain` | gbrain はプリファード カンパニーブレインとして別に接続済み |
+| `/context-save`・`/learn` | 経緯は各リポジトリの `docs/` に残す運用（CLAUDE.md「メモリ・ナレッジ」）と重なる |
+| テレメトリ・PR receipt footer | 社外送信になる |
+
+## 未決事項（改野が決める）
+
+- **クライアント案件のコードを Codex（OpenAI）にレビューさせてよいか。** 今は `clients/` 配下ではそのリポジトリの CLAUDE.md に「外部モデルレビュー: 可」と書いたときだけ走る。自社開発（`*/dev/*`・`dotfiles`・`me`）では走る。契約上の守秘の扱いを見て、可とする案件を決めてほしい。
+- `Gate-Edit:` で止める範囲を、RH-13（抑制コメント）まで広げるか。今は誤検知が多く（124 / 5,043 コミット）止めていない。
