@@ -58,6 +58,14 @@ iPhone / Fold / iPad
 * 値は返さないので、Claude の会話に入らない。候補には ID の一部だけ（`ac***@pref.co.jp`）を出す。
 * CDP ポートは 127.0.0.1 だけで待ち受ける。ただし同じ Mac のプロセスからはログイン済みの Chrome を操作できる。
 
+## 既知の穴: スナップショットにパスワードが平文で出る（2026-12-14）
+
+`login_fill` で入れたパスワードは、ログインが進まずに欄に残っていると、Playwright の `browser_snapshot`（アクセシビリティの読み取り）に `textbox "Password": <値>` として**平文で出る**。会話の記録と `~/.playwright-mcp-output/<会社>/*.yml` に残る。
+
+- 12/14: AWS (Pref) のルートでログインしようとして、ルート用のボタンが押せないまま IAM 用の欄に入り、直後のスナップショットに出た。同じ掃除で、12/11〜12/13 の別セッションのファイル7件（Cloudflare ほか）にも平文で残っていたので消した。該当のパスワードは変える（preferred-inc `TODO.md`）
+- 直し方の案（未実装・改野判断）: ①`login_fill` の最後に、数秒たっても画面が移らなければパスワード欄を空にする ②PreToolUse hook で、`login_fill` の直後の `browser_snapshot` を止める ③`~/.playwright-mcp-output` を定期的に掃除する
+- それまでの運用: `login_fill` の前にスナップショットで欄を確かめ、入れた後は `browser_snapshot` を使わずにスクリーンショットで進み具合を見る
+
 ## セットアップ（端末ごと）
 
 ```bash
