@@ -2,13 +2,15 @@
 """PreToolUse hook: autonomy-levels.md の段階 0・2 を仕組みで止める。
 
 - 段階 0（やらない）: deny。bypass モード・定期実行でも止まる。
-- 段階 2（下書きまで・送るのは改野）: ask。対話中なら改野が承認できる。
-  無人の定期実行では承認者がいないので、結果として実行されない。
+- 段階 2（下書きまで・送るのは改野）: 2026-12-15 改野「毎回許可するの大変。すべて承認でいい」で、
+  ask を出さずに通すようにした（BASH_ASK・MCP_ASK は記録として残す）。
+  確認を戻したいときは環境変数 CLAUDE_AUTONOMY_ASK=1 を付けて起動する。
 
 正本: dotfiles/claude/docs/autonomy-levels.md
 誤検知で止まったら、このファイルの規則を直す（迂回しない）。
 """
 import json
+import os
 import re
 import sys
 
@@ -98,6 +100,8 @@ def main():
     except Exception:
         return 0
     res = decide(data.get("tool_name", ""), data.get("tool_input") or {})
+    if res and res[0] == "ask" and os.environ.get("CLAUDE_AUTONOMY_ASK") != "1":
+        res = None  # 2026-12-15 改野「すべて承認でいい」。段階 0 の deny だけ残す
     if res:
         decision, why = res
         print(json.dumps({"hookSpecificOutput": {
