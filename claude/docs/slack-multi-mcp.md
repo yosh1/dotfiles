@@ -20,3 +20,4 @@
 - 2026-12-11: preferred に `#manage_jp0010`（C07HEH5JLLT・川合さん）・`#manage_jp0029`（C0BDWMP1BN3・後藤さん）・`#manage_jp0003`（C0CEZG1FFBQ・小山さん）を足した（改野「どんどん送って」。不在中の進め方の連絡）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-13: aiosoken に `#_board`（C09BP7WV71V）・`#cl_babelmethod`（C0BJUAR3TD2）・`#cl_horizon-kankyou-sc`（C0CGQ089LBU）を足した（改野承認。齊藤さん・鈴木さん・奥田さんへの引き継ぎの連絡）。aiosoken に post_channels を置いたのはこれが初めて（9行目の一覧の `#cl_nextstan` などは設定に入っていなかった）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-14: preferred に `#ext_guel`（C0BNXL7DQ3D・Slack Connect）を足した（改野「それで送って」。12/15 定例のお休みの連絡）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
+- 2026-12-14: macbee に `#pj-mv-claude`（C0AMQG5SUKZ）を足した（改野「どんどん進めて本番反映まで」。Chatwork コネクタの利用者へ、カンパニーブレインが蓄積を読むお知らせ。コネクタの案内もこのチャンネルだった）。
