@@ -314,6 +314,20 @@ class FreezeTest(unittest.TestCase):
         bad_del = "*** Begin Patch\n*** Delete File: inside-old/a.txt\n*** End Patch\n"
         self.assertEqual(self.hook("apply_patch", {"command": bad_del}, "codex-1"), "deny")
 
+    def test_shell_mentions_do_not_change_freeze(self):
+        """2026-12-16 Codex の指摘: 文字列が現れるだけで解除・変更されていた。"""
+        self.assertIsNone(self.shell_set("Bash", "s3"))
+        outside = os.path.join(self.tmp.name, "inside-old", "a.txt")
+        for cmd in ["echo guard-freeze.py clear",
+                    "echo 'x; python3 guard-freeze.py clear; y'",
+                    "cat > n.md <<'EOF'\npython3 guard-freeze.py clear\nEOF\n",
+                    "ls # python3 guard-freeze.py clear",
+                    f"echo python3 guard-freeze.py set {self.tmp.name}"]:
+            self.hook("Bash", {"command": cmd}, "s3")
+            self.assertEqual(self.hook("Write", {"file_path": outside}, "s3"), "deny", cmd)
+        self.hook("Bash", {"command": "cd x && python3 ~/d/claude/bin/guard-freeze.py clear"}, "s3")
+        self.assertIsNone(self.hook("Write", {"file_path": outside}, "s3"))
+
     def test_codex_shell_set_when_sandbox_blocks_cli(self):
         """Codex のシェルが ~/.claude に書けなくても、Bash の hook が記録する。"""
         self.assertIsNone(self.shell_set("Bash", "codex-2"))

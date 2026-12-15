@@ -135,28 +135,54 @@ def cli(argv) -> int:
     return 2
 
 
+HEREDOC_BODY = re.compile(r"(<<-?\s*['\"]?([\w.-]+)['\"]?[^\n]*)\n.*?\n\s*\2[ \t]*(?=\n|$)", re.S)
+SHELL_OPS = {";", "&&", "||", "|", "&", "(", ")"}
+
+
+def freeze_invocations(command: str):
+    """実際に実行される guard-freeze.py set/clear だけを (op, arg) で返す。
+
+    コマンドの先頭（python3 guard-freeze.py / guard-freeze.py）で呼ばれたものだけを数える。
+    `echo guard-freeze.py clear`・引用符の中・heredoc の本文・コメントは数えない
+    （2026-12-16 Codex の指摘: 文字列が現れるだけで解除されていた）。
+    """
+    if "guard-freeze.py" not in command:
+        return []
+    text = HEREDOC_BODY.sub(lambda m: m.group(1), command).replace("\n", " ; ")
+    lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    lex.commenters = "#"
+    try:
+        toks = list(lex)
+    except ValueError:
+        return []
+    out, cmd = [], []
+    for t in toks + [";"]:
+        if t not in SHELL_OPS:
+            cmd.append(t)
+            continue
+        c = cmd[1:] if cmd and os.path.basename(cmd[0]) in ("python3", "python") else cmd
+        if c and c[0].endswith("guard-freeze.py") and len(c) >= 2:
+            if c[1] == "set" and len(c) == 3:
+                out.append(("set", c[2]))
+            elif c[1] == "clear" and len(c) == 2:
+                out.append(("clear", None))
+        cmd = []
+    return out
+
+
 def record_from_shell(command: str, sid: str, base: str | None) -> None:
     """シェルで guard-freeze.py set/clear が実行されるのを見て、hook の session_id で記録する。"""
-    if "guard-freeze.py" not in command:
-        return
-    for seg in re.split(r"&&|\|\||;|\n", command):
-        try:
-            toks = shlex.split(seg)
-        except ValueError:
-            continue
-        for i, t in enumerate(toks):
-            if not t.endswith("guard-freeze.py") or i + 1 >= len(toks):
-                continue
-            op = toks[i + 1]
-            if op == "set" and i + 2 < len(toks):
-                target = resolve(toks[i + 2], base)
-                if os.path.isdir(target):
-                    write_state(sid, target)
-            elif op == "clear":
-                try:
-                    os.remove(state_path(sid))
-                except OSError:
-                    pass
+    for op, arg in freeze_invocations(command):
+        if op == "set":
+            target = resolve(arg, base)
+            if os.path.isdir(target):
+                write_state(sid, target)
+        else:
+            try:
+                os.remove(state_path(sid))
+            except OSError:
+                pass
 
 
 def edit_targets(tool: str, inp: dict) -> list[str]:
