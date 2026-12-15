@@ -254,6 +254,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "mcp__claude_ai_Google_Calendar__create_event|mcp__claude_ai_Google_Calendar__update_event",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/Documents/github/dotfiles/claude/bin/guard-calendar-title.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Bash|mcp__.*",
         "hooks": [
           {
