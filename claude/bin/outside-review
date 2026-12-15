@@ -80,8 +80,26 @@ c["permissions"] = {"allow": ["read", "grep", "glob"], "deny": ["edit", "write",
 c.pop("hooks", None)
 json.dump(c, open(sys.argv[1], "w"))
 PY
-  timeout "${OUTSIDE_REVIEW_DEVIN_TIMEOUT:-900}" devin --config "$TMP/devin-ro.json" --model "${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1}" --permission-mode smart \
-    --prompt-file "$TMP/prompt.md" -p < /dev/null 2>&1 | grep -v "^warning: rejected a tool call" > "$TMP/devin.raw"
+  # リポジトリ側の hook（.claude/settings.json など）は上の設定と関係なく起動時に動く
+  # （2026-12-16 Devin の指摘。読み取り専用の設定でも実際に動くことを確かめた）。
+  # そこで追跡中・未追跡（ignore 以外）のファイルを一時フォルダに写し、hook の設定を除いてから動かす
+  local ws="$TMP/ws"
+  mkdir -p "$ws"
+  # macOS の rsync（openrsync）は --from0 などが無いので Python で写す。消したファイル・シンボリックリンクは飛ばす
+  (cd "$ROOT" && git ls-files -z -co --exclude-standard) | python3 -c '
+import os, shutil, sys
+src, dst = sys.argv[1], sys.argv[2]
+for rel in filter(None, sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0")):
+    a = os.path.join(src, rel)
+    if os.path.isfile(a) and not os.path.islink(a):
+        os.makedirs(os.path.dirname(os.path.join(dst, rel)), exist_ok=True)
+        shutil.copy2(a, os.path.join(dst, rel))
+' "$ROOT" "$ws"
+  rm -rf "$ws/.devin" "$ws/.codex" "$ws/.windsurf" "$ws/.cursor" \
+    "$ws/.claude/settings.json" "$ws/.claude/settings.local.json"
+  ( cd "$ws" && timeout "${OUTSIDE_REVIEW_DEVIN_TIMEOUT:-900}" devin --config "$TMP/devin-ro.json" \
+      --model "${OUTSIDE_REVIEW_DEVIN_MODEL:-swe-2-1}" --permission-mode smart --respect-workspace-trust false \
+      --prompt-file "$TMP/prompt.md" -p < /dev/null 2>&1 ) | grep -v "^warning: rejected a tool call" > "$TMP/devin.raw"
   rc=${PIPESTATUS[0]}
   tail -60 "$TMP/devin.raw"
   # 2026-12-15: レビューの依頼でファイルを読み回し、15 分を超えることがあった（簡単な質問には数秒で答える）

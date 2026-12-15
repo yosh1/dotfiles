@@ -69,7 +69,7 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
   - Codex: `~/.codex/hooks.json` の PreToolUse に `guard-autonomy.py`・`guard-gate-edit.py` を足す（`setup-codex.sh`）。**Codex の `/hooks` で信頼するまで動かない**（信頼済みのハッシュは `config.toml` の `hooks.state`）。12/15 に tmux で Codex を開き、中身を確かめて 2 本を信頼した。
   - Devin: シェルを `tool_name: "exec"`・`cwd` なしで渡す（入力を記録して確認）。guard 2 本を `exec` にも対応させ、`devin/setup-devin.sh` が `~/.config/devin/config.json` の PreToolUse（matcher `exec`）に足す。
   - 確認: 使い捨てリポジトリで `it.skip` を含む `git add -A && git commit` を、Claude Code（`claude -p`）・Codex（`codex exec`）・Devin（`devin -p`）にそれぞれ実行させ、3 つとも hook に止められてコミットが作られないことを確かめた。hook を足す前の Devin では、同じコミットが通っていた。
-  - freeze は Claude Code だけ（Devin・Codex のセッション ID と編集ツールには未対応）。
+  - freeze は 2026-12-16 に Codex・Devin にも広げた。Codex は編集を `apply_patch`（パスはパッチ本文の `*** Add/Update/Delete File:`・`*** Move to:`）、Devin は `write`・`edit`（`file_path`）で hook に渡す。Devin はシェルにセッション ID を渡さず（hook の `session_id` は `fern-scene` のような名前）、Codex のシェルはサンドボックスで `~/.claude` に書けないことがあるので、`guard-freeze.py set/clear` の実行をシェルの hook が見て、hook の `session_id` で記録する。3 つとも実際に、範囲内の書き込みは通り、範囲外は止まることを確かめた（Codex の hook は `/hooks` で信頼済み）。
 
 ### 外部レビューで見つかって直した穴（2026-12-15）
 
@@ -88,6 +88,12 @@ CLAUDE.md の「テストを通すためにテストや仕様を曲げない」�
 | Devin（3 回目） | `git commit -m fix # Gate-Edit: …`（シェルのコメント）で通る | 引用符の外の `#` 以降は数えない |
 | Devin（3 回目） | レビュー中の Devin（`smart`）が作業フォルダを書き換えられる。実際に書けることを確かめた | 読み取りだけを許す設定（edit・write・Exec を deny）を一時的に作って渡す。書き込みが拒否されることを確かめた |
 | Codex（3 回目） | 上の `EOF-1` の修正で、`cat <<MSG-1 \| git commit -F -` の開始行ごと隠してコミットを見失う後退を入れた | 開始行は残し、本文と終端行だけを隠す |
+| Codex（4 回目） | `cat <<EOF-1 \| psql -c "DROP …"` が止まらない（SQL の heredoc 判定で開始行の残りごと消していた。上の修正前は止まっていた後退） | 開始行は残し、行ごとの検査にかける |
+| Devin（4 回目） | `cat <<EOF \| rm -rf ~` が止まらない（段階 0 の検査の前に heredoc を開始行ごと消していた） | 同上。本文と終端行だけを消す |
+| Codex（4 回目） | `git commit -F - <<EOF # memo` で、正しく書いた `Gate-Edit:` が数えられず拒否される | 本文の目印を区切り語の直後に置き、コメント除去で消えないようにする |
+| Devin（4 回目） | `echo 'Gate-Edit: x' \| git commit -m x` で通る（パイプの左側を数えていた） | パイプの左側は `-F -`（標準入力がメッセージ）のときだけ数える |
+| Devin（4 回目） | `outside-review` の Devin が、レビュー対象リポジトリの `.claude/settings.json` の hook を起動時に実行する（読み取り専用の設定でも実際に動いた） | 追跡中・未追跡のファイルを一時フォルダに写し、hook の設定（`.claude/settings*.json`・`.devin`・`.codex` など）を除いてから動かす。除かない版では hook が動き、除いた版では動かないことを確かめた |
+| Devin（4 回目・不採用） | 読み取り専用の設定の deny が `"Exec"` なので小文字の `exec` に効かない | 再現しなかった（その設定で `touch` を頼んでも実行されなかった）。Devin の権限の書き方は `Exec(git)` で、`Exec` で合っている |
 
 検出を広げたあとも、過去 5,045 コミットで止まるのは 39 件（0.8%）のまま。
 

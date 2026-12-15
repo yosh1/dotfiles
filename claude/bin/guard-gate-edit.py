@@ -43,9 +43,10 @@ def mask_text(cmd: str):
         return f"\x01{len(store) - 1}\x01"
 
     # 開始行（`cat <<MSG | git commit -F -`）は残し、本文と終端行だけを隠す（Codex の指摘）。
-    # 本文は開始行の末尾に置くので、その commit の区間で Gate-Edit: を探せる
-    cmd = re.sub(r"(<<-?\s*['\"]?([\w.-]+)['\"]?[^\n]*)\n(.*?\n\s*\2[ \t]*)(?=\n|$)",
-                 lambda m: m.group(1) + " " + keep(m.group(3)), cmd, flags=re.S)
+    # 本文の目印は区切り語の直後に置く。開始行の末尾だと `<<EOF # memo` のコメント除去で
+    # 本文ごと消えてしまう（2026-12-16 Codex の指摘）
+    cmd = re.sub(r"(<<-?\s*['\"]?([\w.-]+)['\"]?)([^\n]*)\n(.*?\n\s*\2[ \t]*)(?=\n|$)",
+                 lambda m: m.group(1) + " " + keep(m.group(4)) + m.group(3), cmd, flags=re.S)
     cmd = re.sub(r"'([^']*)'", lambda m: keep(m.group(1)), cmd)
     cmd = re.sub(r'"((?:\\.|[^"\\])*)"', lambda m: keep(m.group(1)), cmd)
     return cmd, store
@@ -117,17 +118,26 @@ def find_commit(cmd: str, base_cwd: str, store: list[str] | None = None):
         rest = toks[j + 1:]
         all_flag = any(t in ("-a", "--all") or re.fullmatch(r"-[a-zA-Z]*a[a-zA-Z]*", t) and not t.startswith("--") for t in rest)
         msg_file = None
+        stdin_msg = False
         for k, t in enumerate(rest):
             if t in ("-F", "--file") and k + 1 < len(rest):
                 msg_file = rest[k + 1]
             elif t.startswith("--file="):
                 msg_file = t.split("=", 1)[1]
+        if msg_file == "-":
+            stdin_msg, msg_file = True, None
         if msg_file and not os.path.isabs(msg_file):
             msg_file = os.path.join(repo, msg_file)
         mode = "worktree" if add_seen else ("tracked" if all_flag else "staged")
         # 理由を探すのはこの commit の区間だけ（後ろの `; echo "Gate-Edit: …"` は数えない）
         # 引用符の外の # 以降はシェルのコメントでメッセージに入らない（`-m x # Gate-Edit: …` は数えない）
-        return repo, mode, msg_file, unmask(re.sub(r"(^|\s)#.*$", "", seg), store)
+        text = re.sub(r"(^|\s)#.*$", "", seg)
+        # パイプの左側がメッセージになるのは `-F -` のときだけ
+        # （`echo 'Gate-Edit: x' | git commit -m x` は数えない。2026-12-16 Devin の指摘）
+        parts = re.split(r"(?<!\|)\|(?!\|)", text)
+        k = next((n for n, p in enumerate(parts) if re.search(r"\bgit\b.*\bcommit\b", p)), len(parts) - 1)
+        text = "|".join(parts[:k + 1]) if stdin_msg else parts[k]
+        return repo, mode, msg_file, unmask(text, store)
     return None
 
 

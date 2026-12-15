@@ -16,10 +16,12 @@ c["permissions"] = b["permissions"]
 # Devin はシェルを tool_name "exec" で渡す（cwd は渡さないので hook のカレントで判定する）
 root = os.path.dirname(os.path.dirname(os.path.abspath(base)))
 pre = c.setdefault("hooks", {}).setdefault("PreToolUse", [])
-for script in ("guard-autonomy.py", "guard-gate-edit.py"):
+# freeze はファイル編集（write・edit）と exec（set/clear の記録）を見る。2026-12-16
+for script, matcher in (("guard-autonomy.py", "exec"), ("guard-gate-edit.py", "exec"),
+                        ("guard-freeze.py", "^(exec|write|edit|multi_edit)$")):
     cmd = f'python3 "{root}/claude/bin/{script}"'
     if not any(h.get("command") == cmd for g in pre for h in g.get("hooks", [])):
-        pre.append({"matcher": "exec", "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
+        pre.append({"matcher": matcher, "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
 json.dump(c, open(cfg, "w"), ensure_ascii=False, indent=2)
 PY
 chmod 600 "$CFG"

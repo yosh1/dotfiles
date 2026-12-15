@@ -203,6 +203,18 @@ class GateEditHookTest(unittest.TestCase):
         ok2 = "git commit -F - <<'EOF'\nfix\n\nGate-Edit: 理由\nEOF\n"
         self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(ok2)))
 
+    def test_heredoc_start_line_comment(self):
+        # 2026-12-16 Codex の指摘: `<<EOF # memo` のコメント除去で本文ごと理由が消えていた
+        ok = "git commit -F - <<EOF # message\nfix\n\nGate-Edit: 理由\nEOF\n"
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(ok)))
+
+    def test_trailer_on_pipe_left_side(self):
+        # 2026-12-16 Devin の指摘: -m のときパイプ左側はメッセージに入らない
+        out = run_hook("guard-gate-edit.py", self.payload("echo 'Gate-Edit: x' | git commit -m x"))
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        ok = "printf 'fix\\n\\nGate-Edit: 理由\\n' | git commit -F -"
+        self.assertIsNone(run_hook("guard-gate-edit.py", self.payload(ok)))
+
     def test_devin_exec_tool(self):
         # Devin CLI はシェルを tool_name "exec" で渡し、cwd を付けない
         e = dict(os.environ)
@@ -220,7 +232,8 @@ class FreezeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = tempfile.TemporaryDirectory()
-        self.env = {"HOME": self.home.name, "CLAUDE_CODE_SESSION_ID": "sess-test"}
+        self.env = {"HOME": self.home.name, "CLAUDE_CODE_SESSION_ID": "sess-test",
+                    "CODEX_SESSION_ID": "", "DEVIN_TRACEPARENT": "", "CHISEL_SESSION_DB": ""}
         os.makedirs(os.path.join(self.tmp.name, "inside"))
         os.makedirs(os.path.join(self.tmp.name, "inside-old"))
 
@@ -249,6 +262,63 @@ class FreezeTest(unittest.TestCase):
         self.assertIsNone(self.edit("/etc/hosts", sid="other-session"))  # 別セッションには効かない
         self.assertIn("FREEZE_CLEARED", self.cli("clear"))
         self.assertIsNone(self.edit("/etc/hosts"))
+
+    def hook(self, tool, inp, sid="sess-test", cwd=True):
+        payload = {"session_id": sid, "tool_name": tool, "tool_input": inp}
+        if cwd:
+            payload["cwd"] = self.tmp.name
+        out = run_hook("guard-freeze.py", payload, self.env)
+        return out and out["hookSpecificOutput"]["permissionDecision"]
+
+    def shell_set(self, tool, sid, rel="inside", cwd=True):
+        inp = {"command": f"python3 ~/Documents/github/dotfiles/claude/bin/guard-freeze.py set {rel}"}
+        if not cwd:
+            inp["workdir"] = self.tmp.name  # Devin は cwd を渡さず exec の workdir だけ
+        return self.hook(tool, inp, sid, cwd)
+
+    def test_devin_write_edit_and_shell_set(self):
+        """Devin: シェルにセッション ID が無いので exec の hook が記録し、write/edit を止める。"""
+        self.assertIsNone(self.shell_set("exec", "fern-scene", cwd=False))
+        inside = os.path.join(self.tmp.name, "inside", "a.txt")
+        outside = os.path.join(self.tmp.name, "inside-old", "a.txt")
+        self.assertIsNone(self.hook("write", {"file_path": inside, "content": "x"}, "fern-scene", cwd=False))
+        self.assertEqual(self.hook("edit", {"file_path": outside, "old_string": "x", "new_string": "y"},
+                                   "fern-scene", cwd=False), "deny")
+        self.assertIsNone(self.hook("read", {"file_path": outside}, "fern-scene", cwd=False))  # 読むのは止めない
+        # Devin の CLI はセッション ID を持たないが、hook の記録を見て FREEZE_SET を出す
+        self.env.update({"DEVIN_TRACEPARENT": "00-x", "CLAUDE_CODE_SESSION_ID": "inherited-from-claude"})
+        self.assertIn("FREEZE_SET", self.cli("set", os.path.join(self.tmp.name, "inside")))
+        self.assertFalse(os.path.exists(os.path.join(self.home.name, ".claude/state/freeze/inherited-from-claude")))
+        self.assertIn("FREEZE_UNKNOWN", self.cli("status"))
+        # exec で clear すると解除
+        self.hook("exec", {"command": "python3 guard-freeze.py clear", "workdir": self.tmp.name},
+                  "fern-scene", cwd=False)
+        self.assertIsNone(self.hook("edit", {"file_path": outside}, "fern-scene", cwd=False))
+
+    def test_cli_fails_without_hook_record(self):
+        """hook が入っていない Devin では「設定した」と言わない。"""
+        self.env.update({"DEVIN_TRACEPARENT": "00-x"})
+        self.assertIn("FREEZE_ERROR", self.cli("set", os.path.join(self.tmp.name, "inside")))
+
+    def test_codex_apply_patch(self):
+        self.env.update({"CODEX_SESSION_ID": "codex-1", "CLAUDE_CODE_SESSION_ID": "inherited"})
+        self.assertIn("FREEZE_SET", self.cli("set", os.path.join(self.tmp.name, "inside")))
+        self.assertIn("FREEZE_ACTIVE", self.cli("status"))
+        ok = "*** Begin Patch\n*** Add File: inside/n.txt\n+hi\n*** Update File: inside/a.txt\n@@\n-x\n+y\n*** End Patch\n"
+        self.assertIsNone(self.hook("apply_patch", {"command": ok}, "codex-1"))
+        bad_add = "*** Begin Patch\n*** Add File: inside/n.txt\n+hi\n*** Add File: ../escape.txt\n+x\n*** End Patch\n"
+        self.assertEqual(self.hook("apply_patch", {"command": bad_add}, "codex-1"), "deny")
+        bad_move = ("*** Begin Patch\n*** Update File: inside/a.txt\n*** Move to: inside-old/a.txt\n"
+                    "@@\n-x\n+y\n*** End Patch\n")
+        self.assertEqual(self.hook("apply_patch", {"command": bad_move}, "codex-1"), "deny")
+        bad_del = "*** Begin Patch\n*** Delete File: inside-old/a.txt\n*** End Patch\n"
+        self.assertEqual(self.hook("apply_patch", {"command": bad_del}, "codex-1"), "deny")
+
+    def test_codex_shell_set_when_sandbox_blocks_cli(self):
+        """Codex のシェルが ~/.claude に書けなくても、Bash の hook が記録する。"""
+        self.assertIsNone(self.shell_set("Bash", "codex-2"))
+        bad = "*** Begin Patch\n*** Add File: /etc/x\n+x\n*** End Patch\n"
+        self.assertEqual(self.hook("apply_patch", {"command": bad}, "codex-2"), "deny")
 
 
 class AutonomyDenyTest(unittest.TestCase):
@@ -286,6 +356,10 @@ class AutonomyDenyTest(unittest.TestCase):
             # 外部レビュー（Devin 3 回目）の指摘
             f"cat <<'SQL' | psql \"$P\"\n{sql};\nSQL\n": "deny",
             f"psql \"$P\" <<EOF-1\n{sql};\nEOF-1\n": "deny",
+            # 外部レビュー（2026-12-16 Codex・Devin）の指摘: heredoc の開始行を消していた
+            f"cat <<EOF-1 | psql -c \"{sql}\"\nignored\nEOF-1\n": "deny",
+            "cat <<EOF | rm -rf ~\nX\nEOF\n": "deny",
+            "cat > notes.md <<'EOF'\nrm -rf ~ の説明\nEOF\n": None,
         }
         for cmd, want in cases.items():
             r = self.g.decide("Bash", {"command": cmd})

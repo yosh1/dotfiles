@@ -19,7 +19,8 @@ HOME_GH = r"(?:~|\$HOME|/Users/[^/\s]+)/Documents/github"
 
 def strip_text(cmd: str) -> str:
     """コミットメッセージ等の文字列中の語で誤検知しないよう、heredoc 本文と引用符の中身を消す。"""
-    cmd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?\n\s*\1\s*(?:\n|$)", " ", cmd, flags=re.S)
+    # 開始行（`cat <<EOF | rm -rf ~`）は残し、本文と終端行だけを消す（2026-12-16 Devin の指摘）
+    cmd = HEREDOC.sub(lambda m: m.string[m.start():m.end(2)] + "\n", cmd)
     cmd = re.sub(r"'[^']*'", "''", cmd)
     cmd = re.sub(r'"(?:\\.|[^"\\])*"', '""', cmd)
     return cmd
@@ -80,7 +81,8 @@ def sql_danger(raw: str):
         header = raw[raw.rfind("\n", 0, m.start()) + 1:m.start()] + m.group(2)
         if SQL_CLIENT.search(header) and SQL_DROP.search(m.group(3)):
             raise LookupError
-        return " "
+        # 開始行は残す。`cat <<EOF | psql -c "DROP …"` を下の行ごとの検査で見る（2026-12-16 Codex の指摘）
+        return m.string[m.start():m.end(2)] + "\n"
     try:
         rest = HEREDOC.sub(repl, raw)
     except LookupError:

@@ -62,10 +62,12 @@ import json, os, sys
 path, root = sys.argv[1], sys.argv[2]
 d = json.load(open(path)) if os.path.exists(path) else {"hooks": {}}
 pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
-for script in ("guard-autonomy.py", "guard-gate-edit.py"):
+# freeze は apply_patch（ファイル編集）と Bash（set/clear の記録）の両方を見る
+for script, matcher in (("guard-autonomy.py", "Bash"), ("guard-gate-edit.py", "Bash"),
+                        ("guard-freeze.py", "^(apply_patch|Bash)$")):
     cmd = f'python3 "{root}/claude/bin/{script}"'
     if not any(h.get("command") == cmd for g in pre for h in g.get("hooks", [])):
-        pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
+        pre.append({"matcher": matcher, "hooks": [{"type": "command", "command": cmd, "timeout": 15}]})
 json.dump(d, open(path, "w"), indent=2, ensure_ascii=False)
 PY
 echo "codex: configured"
