@@ -23,4 +23,5 @@
 - 2026-12-14: macbee に `#pj-mv-claude`（C0AMQG5SUKZ）を足した（改野「どんどん進めて本番反映まで」。Chatwork コネクタの利用者へ、カンパニーブレインが蓄積を読むお知らせ。コネクタの案内もこのチャンネルだった）。
 - 2026-12-15: macbee に `#pj-ai法務開発`（C0BEFDQNHC1）を足した（改野「本番に出してから送って」。法務AI の改修案への白濱さんへの返信）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-17: macbee に `#help-corporate-it`（C043P3NFB9U）・`#group-x-general`（C078R8R8P2P）・`#pj-gmoai自動化`（C0C5VURTMDL）を足した（改野承認。上山さん・松倉さん・井上さんへの返信）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
+- 2026-12-18: macbee に二木さん（CIT）との DM（D0CPYH278RH）を足した（改野「どんどんすすめて、送るものは送って」。セキュリティ相談の返信。再接続前だったので今回は Slack の Web 画面から送った）。
 - 2026-12-18: macbee に武田さんとの DM（D0CT0HS6SBF）を足した（改野「どんどん進めて返信も進めて」。GMOコイン専用ビューの切り替え完了の返信）。
