@@ -8,7 +8,7 @@
 | 入口 | 使う場面 | 端末 |
 |---|---|---|
 | **A. Claude アプリ（Remote Control）** | 指示・承認・進み具合の確認。ターミナル不要 | iPad・Fold・iPhone（Claude アプリ / claude.ai/code） |
-| **B. シェル（Tailscale + mosh + tmux）** | git・ログ・手で直す・Claude Code の TUI そのもの | Pocket4（WSL）・iPad（Blink / Moshi）・Fold（Termux） |
+| **B. シェル（Tailscale + mosh + tmux）** | git・ログ・手で直す・Claude Code の TUI そのもの | Pocket4（WSL）・iPad（Blink）・Fold（Termux） |
 
 どちらも**会社ごとに分かれる**（`companies` の1行 = tmux セッション1つ = Remote Control サーバー1つ）。会社のディレクトリで起動するので、その会社の `CLAUDE.md` がそのまま効く。
 
@@ -69,7 +69,7 @@ mosh・鍵の作成・GitHub への公開鍵登録（`gh` があれば）・`~/.
 そのあと、つながる端末から `ssh mini ~/.local/bin/sync-keys` で Mac mini に新しい鍵を取り込む（GitHub の `yosh1.keys` から追加するだけで、消さない）。
 
 - **GPD Pocket4（WSL）**: `clients/ssh_config` を `~/.ssh/config` に足す → `mosh mini -- cc pi`
-- **iPad**: Tailscale ＋ Claude アプリ（入口 A）。シェルは Blink Shell か Moshi（mosh 対応）で `mosh mini -- cc pi`
+- **iPad**: Tailscale ＋ Claude アプリ（入口 A）。シェルは Blink Shell（mosh 対応）で `mosh mini -- cc pi`
 - **Galaxy Fold**: Tailscale ＋ Claude アプリ。シェルは Termux（`pkg install openssh mosh`、`clients/termux.properties` を `~/.termux/` へ）
 - 鍵は端末ごとに新しく作る。Mac の秘密鍵はコピーしない。
 
