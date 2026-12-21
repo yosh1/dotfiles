@@ -10,6 +10,7 @@
 - `slack_post` は手元の stdio 版だけにあり、Cloudflare Workers 版には無い。
 - 2026-12-11: 手元の `dist` が 12/9 の投稿機能の前のビルドのままで `slack_post` が出ておらず、`config.yaml` にも `post_channels` が1つも無かった（上の一覧は実際の設定と合っていなかった）。`npm run build` し直し、macbee に `#pj-経理自動化`（C0BV2B7PQ5S）だけを足した。ほかのチャンネルは改野の確認後に足す。設定を変えたら `/mcp` で再接続。
 - 2026-12-11: macbee に正田さんとの DM（D0BF7HM5P7F）を足した（改野「送れるようにして」。カンパニーブレインの自動投稿用の接続を知らせるため）。DM も `post_channels` に ID を書けば投稿できる。
+- 2026-12-21: 正田さん（Macbee 社長）との DM は、改野が文面を見なくても Claude が返信してよい（改野「正田さんは社長なので DM なら OK、返信もどんどん進めて」）。AI検定の話も含む。
 - 2026-12-11: macbee に `#pj-moja-aiプロジェクト`（C0CHWJ5LRLY）を足した（改野「送るとかもやって」。MOJA へ Premiere 用データの案内と質問を送るため。社外の MOJA の方が入っているチャンネル）。`slack_post` は文字だけで、ファイルは添付できない。
 - 2026-12-11: preferred に `#dev`（C05CQ35ND0F）を足した（改野「送るのも」。開発の進め方の告知）。このセッションは `/mcp` で再接続していなかったので、`dist/src/index.js` を stdio で1回起動して `slack_post` を呼んだ（許可チャンネルの検査は同じく効く）。
 - 2026-12-11: preferred に `#ext_c-suitez`（C0CDZ1SPY2J）を足した（改野「どんどん送って」。東税理士〈Slack Connect〉への決算の回答）。Slack Connect のチャンネルでも xoxp の `slack_post` で投稿できた。今回も `/mcp` 再接続の代わりに `dist/src/index.js` を stdio で1回起動して呼んだ。
