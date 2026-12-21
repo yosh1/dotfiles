@@ -9,6 +9,7 @@
 - launchd からは `~/Documents` の中のスクリプトを読めない（TCC）。各 install.sh が `~/.local/libexec/kaino/claude-agent` に実体を写して、plist はそこを指す。
   - `me/tools/agent-jobs/install.sh`（jp.kaino.*）
   - `preferred-inc/tools/launchd/install.sh`（jp.pref.* のうち claude を使うもの）
+- V4W の無人開発（`v4w-llc/scripts/autonomous/run-skill.sh`。jp.v4w.*）は、キーチェーンの `claude-code-oauth-token`（account `v4w`）を読む。同じトークンをそこにも入れた。入れ直すときは両方を更新する。
 
 1Password ではなくキーチェーンにしたのは、op のサービスアカウントのトークンと同じ置き方で、launchd から本人の承認なしに読め、1Password への書き込み（本人の承認が要る）も要らないため。
 
