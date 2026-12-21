@@ -24,7 +24,18 @@ find_claude() {
   whence -p claude
 }
 CLAUDE_BIN="$(find_claude)"
-[[ -z "$CLAUDE_BIN" ]] && { print "claude not found"; exit 1; }
+# At login claude may be missing for a while (npm/Homebrew update reinstalling it,
+# volume not ready). Wait up to RC_WAIT seconds (default 300) instead of giving up,
+# otherwise nothing retries until the next login. --stop/--status don't need claude.
+if [[ -z "$CLAUDE_BIN" && "${1:-}" != --stop && "${1:-}" != --status ]]; then
+  waited=0
+  while [[ -z "$CLAUDE_BIN" ]] && (( waited < ${RC_WAIT:-300} )); do
+    print "claude not found; retrying in 15s (${waited}s waited)"
+    sleep 15; (( waited += 15 ))
+    CLAUDE_BIN="$(find_claude)"
+  done
+  [[ -z "$CLAUDE_BIN" ]] && { print "claude not found after ${waited}s"; exit 1; }
+fi
 HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
 SESSION=rc
 
