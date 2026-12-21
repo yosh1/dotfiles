@@ -27,3 +27,4 @@
 - 2026-12-18: macbee に二木さん（CIT）との DM（D0CPYH278RH）を足した（改野「どんどんすすめて、送るものは送って」。セキュリティ相談の返信。再接続前だったので今回は Slack の Web 画面から送った）。
 - 2026-12-18: macbee に武田さんとの DM（D0CT0HS6SBF）を足した（改野「どんどん進めて返信も進めて」。GMOコイン専用ビューの切り替え完了の返信）。
 - 2026-12-21: preferred に `#manage_jp0018-monami-shibuya`（C0ADWGGTGBV・澁谷さん）を足した（改野「送るところまで」。カフェのレジの打ち方の質問）。`dist/src/index.js` を stdio で1回起動して呼んだ。
+- 2026-12-21: macbee に `#pj-gmoai自動化`（C0C5VURTMDL）を足した（改野「投稿して」。井上さんへの AIO 計測の返信）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
