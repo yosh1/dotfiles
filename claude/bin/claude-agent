@@ -1,0 +1,14 @@
+#!/bin/bash
+# 無人ジョブ用の claude 起動。キーチェーンの長期トークン（claude setup-token で発行）を渡して claude を起動する。
+# launchd からは ~/Documents の中のスクリプトを読めない（TCC）ので、install.sh が ~/.local/libexec/kaino/ へ実体を写して使う。
+# 正本は dotfiles/claude/bin/claude-agent。トークンの入れ直しは dotfiles/claude/docs/unattended-claude-token.md。
+SVC=claude-oauth-token-agent-jobs
+TOKEN="$(security find-generic-password -a "$USER" -s "$SVC" -w 2>/dev/null)"
+if [ -z "$TOKEN" ]; then
+  echo "claude-agent: キーチェーンに $SVC が無い。claude setup-token で発行して入れ直す（dotfiles/claude/docs/unattended-claude-token.md）" >&2
+  command -v terminal-notifier >/dev/null && terminal-notifier -title "無人ジョブ" -message "Claude のトークンが無く起動できません" >/dev/null 2>&1
+  exit 1
+fi
+export CLAUDE_CODE_OAUTH_TOKEN="$TOKEN"
+unset TOKEN
+exec claude "$@"
