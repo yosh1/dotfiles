@@ -382,3 +382,39 @@ class AutonomyDenyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlackAllowlistTest(unittest.TestCase):
+    """guard-slack-allowlist.py（2026-12-22）。"""
+
+    def decide(self, tool, inp, cwd="/tmp"):
+        out = run_hook("guard-slack-allowlist.py", {"tool_name": tool, "tool_input": inp, "cwd": cwd})
+        return out["hookSpecificOutput"]["permissionDecision"] if out else None
+
+    def test_edit_config_asks(self):
+        cfg = os.path.expanduser("~/.config/multi-mcp/config.yaml")
+        self.assertEqual(self.decide("Edit", {"file_path": cfg}), "ask")
+        self.assertEqual(self.decide("Write", {"file_path": "~/.config/multi-mcp/config.yaml"}), "ask")
+        self.assertEqual(self.decide("edit", {"file_path": cfg}), "ask")
+        self.assertIsNone(self.decide("Edit", {"file_path": "/tmp/config.yaml"}))
+
+    def test_shell(self):
+        cases = {
+            "sed -i '' 's/a/b/' ~/.config/multi-mcp/config.yaml": "ask",
+            "python3 - <<'X'\nopen('/Users/x/.config/multi-mcp/config.yaml','w')\nX": "ask",
+            "echo y >> ~/.config/multi-mcp/config.yaml": "ask",
+            "grep -n post_channels ~/.config/multi-mcp/config.yaml": None,
+            "cat ~/.config/multi-mcp/config.yaml | head": None,
+            'curl -s -X POST https://slack.com/api/chat.postMessage -d channel=C1': "deny",
+            "curl https://slack.com/api/conversations.history": None,
+            "ls": None,
+        }
+        for cmd, want in cases.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.decide("Bash", {"command": cmd}), want)
+
+    def test_disabled(self):
+        out = run_hook("guard-slack-allowlist.py",
+                       {"tool_name": "Bash", "tool_input": {"command": "curl https://slack.com/api/chat.postMessage"}},
+                       env={"CLAUDE_SLACK_ALLOWLIST_GUARD": "0"})
+        self.assertIsNone(out)

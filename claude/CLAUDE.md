@@ -77,7 +77,7 @@
 
 * `contexts` で絞るときの ID は account から `slack-` を除いたもの（`preferred` など）。
 * 使い分け: 検索 `slack_search`／チャンネル `slack_read_channel`／スレッド `slack_get_thread`／参加中の一覧 `slack_list_channels`（`include_dms: true` で DM も）／ユーザー ID `slack_users_search`／投稿 `slack_post`。
-* 投稿は既定で無効。許可するチャンネルは `~/.config/multi-mcp/config.yaml` の `metadata.post_channels`（変更後は `/mcp` で再接続）。投稿は取り消せないので、宛先と本文を改野が確認してから呼ぶ。
+* 投稿は既定で無効。許可するチャンネルは `~/.config/multi-mcp/config.yaml` の `metadata.post_channels`（変更後は `/mcp` で再接続）。投稿は取り消せないので、宛先と本文を改野が確認してから呼ぶ。許可リストの書き換えは hook `bin/guard-slack-allowlist.py` が改野に確認を出し、シェルから Slack の投稿 API を直接呼ぶことは止める（2026-12-22）。
 * `mcp__claude_ai_Slack__*` は Preferred Inc. の改野アカウントにだけつながっている。他社には使えない。
 * 構成の理由・使ってはいけないサーバー・投稿許可チャンネルの控えは `docs/slack-multi-mcp.md`。構成を変える前に読む。
 
