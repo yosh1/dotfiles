@@ -29,3 +29,4 @@
 - 2026-12-18: macbee に武田さんとの DM（D0CT0HS6SBF）を足した（改野「どんどん進めて返信も進めて」。GMOコイン専用ビューの切り替え完了の返信）。
 - 2026-12-21: preferred に `#manage_jp0018-monami-shibuya`（C0ADWGGTGBV・澁谷さん）を足した（改野「送るところまで」。カフェのレジの打ち方の質問）。`dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-21: macbee に `#pj-gmoai自動化`（C0C5VURTMDL）を足した（改野「投稿して」。井上さんへの AIO 計測の返信）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
+- 2026-12-22: macbee に二木さん（D0CPYH278RH・12/18 に足したはずが設定に無かった）・永井さん（D0CD0D0CCB0）・杉さん（D0BF99G9Z38）との DM を足した（改野「どんどん」。12/21 セキュリティ打合せのあとの連絡）。DM の ID は `conversations.open` で取った。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
