@@ -9,6 +9,7 @@
 正本: dotfiles/claude/docs/autonomy-levels.md
 誤検知で止まったら、このファイルの規則を直す（迂回しない）。
 """
+from __future__ import annotations
 import json
 import os
 import re

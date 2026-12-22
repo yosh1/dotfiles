@@ -91,6 +91,8 @@ ln -sf $(pwd)/editor/.editorconfig ~/.editorconfig
 ## claude/settings.json の注意
 
 * `hooks` と `statusLine` の大半は **Orca（ターミナル）が自動で書き込む**もの（`~/.orca/agent-hooks/` を呼ぶ）。手で直さない。Orca が更新すると差分が出るので、そのままコミットしてよい。書き換えの前に Orca が `settings.json.bak` を作るが、git では追跡しない（`.gitignore`）。
+* **`~/.claude/settings.json` が symlink でなくなることがある**（2026-12-22 に発覚。12/21 以前から普通のファイルに書き換わり、gate-edit・freeze・カレンダー件名・`!` 案内・完了通知の hook が効いていなかった。書き換えたツールは未特定）。毎晩の `me/tools/agent-jobs/mcp_health.py` が `claude-settings` の行で NG を出す。直すときは live にしかない設定を dotfiles に移してから `ln -sf` し直す。
+* hook を動かす `python3` は `/usr/bin/python3`（3.9）。`str | None` などの注釈は `from __future__ import annotations` を付けないと起動時に落ち、PreToolUse は終了コード 1 だと止めずに通すので気づけない（2026-12-22 に freeze・gate-edit がこれで動いていなかった）。
 * 2026-12-10 時点の変更: プラグイン agentkit-shopify・figma・macbee-slides を無効化、`model` 指定（`opus[1m]`）を削除、Playwright MCP と `op-login` を許可リストに追加。
 
 ## codex-image（2026-12-10）

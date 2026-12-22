@@ -13,6 +13,7 @@
 
 無効化: 環境変数 CLAUDE_CALENDAR_TITLE_GUARD=0
 """
+from __future__ import annotations
 import json
 import os
 import re

@@ -26,6 +26,7 @@ hook: 引数なしで stdin に PreToolUse の JSON を受ける。
 
 経緯: dotfiles/claude/docs/gstack-adoption.md
 """
+from __future__ import annotations
 import json
 import os
 import re

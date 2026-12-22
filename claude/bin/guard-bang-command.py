@@ -6,6 +6,7 @@
 直前の応答に `! ` で始まるコマンドの案内があれば block して書き直させる。
 誤検知で止まったら、このファイルの規則を直す（迂回しない）。
 """
+from __future__ import annotations
 import json
 import re
 import sys

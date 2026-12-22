@@ -14,6 +14,7 @@ gstack の Gate Integrity（review/gate-integrity.md）を移植したもの。
 
 経緯: dotfiles/claude/docs/gstack-adoption.md
 """
+from __future__ import annotations
 import json
 import os
 import re
