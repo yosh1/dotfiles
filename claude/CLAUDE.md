@@ -60,6 +60,7 @@
 
 * 作業を始める前に、その会社の `docs/lessons/README.md`（過去のセッションの教訓）と、横断の原則 `~/Documents/github/me/docs/agent-lessons.md` を読む（2026-12-20）。
 * Claude Code の内蔵メモリ（`~/.claude/projects/*/memory/`）は受け皿にすぎない。起動フォルダごとに分かれ、Devin からも見えないので、毎晩 Skill `session-learn` が各社の `docs/lessons/` へ移す。続けて役立つことは最初から docs に書く。
+* セッションの概要・流れ・決まったことは、SessionEnd hook（`bin/session-log.py`）がその会社のリポの `logs/claude-sessions/` に自動で書いて push する（2026-12-25。`docs/session-log.md`）。自分で書かなくてよい。
 * 続けて役に立つ決定事項・仕様・注意点・好みは、リポジトリの `docs/` に kebab-case の Markdown で残す。
 * API キー・認証情報・メール本文は保存しない。
 
