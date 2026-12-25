@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by remote/setup-host.sh --hostwatch. Every 10 min: record memory/disk, stop bloated playwright-mcp
+     when swap is near full, clear rebuildable caches when disk is low, notify. See remote/bin/hostwatch. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>jp.kaino.hostwatch</string>
+  <key>ProgramArguments</key>
+  <array><string>/usr/bin/python3</string><string>__HOME__/.local/libexec/kaino/hostwatch</string></array>
+  <key>StartInterval</key><integer>600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/kaino/hostwatch.out</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/kaino/hostwatch.out</string>
+</dict>
+</plist>

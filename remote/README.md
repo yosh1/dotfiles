@@ -19,6 +19,7 @@
 | `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air 用：スリープ完全無効・ふたを閉じても寝ない） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
+| `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。swap 80% 以上で 1GB を超えた playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、60% / 40GB / Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
 | `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
 | `clients/setup-client.sh` | 窓口端末（WSL・Termux・Mac）を1行で設定 |
 | `companies` | 略称とディレクトリの対応（hub, pi, aio, mb, q2a, nco, v4w, pa, me） |
@@ -56,6 +57,16 @@ Mac mini と同じく `ssh air` / `mosh air -- cc pi` で入れる。手順は M
 7. 1Password のサービスアカウントは端末×会社ごとに作る（`claude/op-agent/README.md`）。zsh で `--vault "$v:read_items"` と書くと `:r` が修飾子として効いて名前が崩れるので `"${v}:read_items"` と書く。
 
 Remote Control の常駐（`--autostart`）は入れていない。要るときに `cc <略称>` で起動する（Air はファンなし 16GB）。
+
+## 母艦が落ちる（メモリ・ディスク）— `--hostwatch`（2026-12-25）
+
+`./remote/setup-host.sh --hostwatch` で `jp.kaino.hostwatch` を 10 分ごとに回す。
+
+- 原因（2026-12-25 の計測）: Orca で開いた Claude セッションが 2 日で 31 個たまり、各セッションが MCP（playwright・firecrawl・grafana・context7…）を起動して node が 361 個。長く動いた playwright-mcp は 1 個 0.7〜1.9GB に膨らみ、45 個で計 14.9GB。swap 33/34GB（97%）で、落ちる直前だった。OrbStack（twenty-app-dev など）も 5.5GB。
+- 自動でやる（取り消せる）: swap 80% 以上で 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。
+- 人が決める（通知と `hostwatch report` に出すだけ）: 長く止まっている Claude セッションを閉じるか、Orca の再起動、OrbStack のコンテナ。セッションを閉じても `claude --resume` で戻れる。
+- 通知は Mac mini の画面（terminal-notifier）だけ。出先からは `ssh mini hostwatch report` で見る。
+- しきい値はスクリプト先頭の定数。止めた記録は `~/Library/Logs/kaino/hostwatch.log`。
 
 ## 窓口端末
 

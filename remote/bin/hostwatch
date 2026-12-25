@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+"""母艦（Mac mini）のメモリ・ディスクを 10 分ごとに見て、落ちる前に手を打つ。
+
+  hostwatch          # 1 回だけ測って記録し、しきい値を超えていれば片付け・通知（launchd から呼ぶ）
+  hostwatch report   # 今の状態と、長く止まっている Claude セッションの一覧を表示
+  hostwatch --dry    # 片付けをせず、何をするかだけ表示
+
+背景（2026-12-25 計測）: Orca で開いた Claude セッションが 2 日で約 33 個たまり、
+それぞれが MCP（playwright・firecrawl・grafana・context7…）を起動して node が 361 個。
+長時間動いた playwright-mcp は 1 個 0.7〜1.5GB まで膨らみ、swap 32.5GB/33.8GB でほぼ満杯だった。
+
+自動でやること（取り消せる・社外に出ない＝段階 3）
+  - swap が CRIT_SWAP 以上のとき、PW_LIMIT_MB を超えた playwright-mcp を止める。
+    ブラウザ（Chrome）とセッションは残る。止めたセッションでブラウザを使うときは /mcp で再接続する。
+  - データ領域の空きが DISK_LOW_GB 未満のとき、作り直せるキャッシュだけ消す
+    （Homebrew のキャッシュ・npm の _cacache・Xcode の DerivedData）。
+人が決めること（通知と report に出すだけ）
+  - 長く動いていない Claude セッションを閉じるか。Orca 自体が重いときの再起動。OrbStack のコンテナ。
+"""
+import csv, json, os, re, shutil, signal, subprocess, sys, time
+from pathlib import Path
+
+HOME = Path.home()
+LOG_DIR = HOME / "Library/Logs/kaino"
+CSV = LOG_DIR / "hostwatch.csv"
+EVENTS = LOG_DIR / "hostwatch.log"
+STATE = HOME / ".local/state/hostwatch.json"
+
+WARN_SWAP = 0.60      # swap 使用率: 通知
+CRIT_SWAP = 0.80      # swap 使用率: playwright-mcp を止める
+PW_LIMIT_MB = 1000    # これを超えた playwright-mcp を止める（CRIT のときだけ）
+DISK_WARN_GB = 40
+DISK_LOW_GB = 25
+ORCA_WARN_GB = 4.0
+IDLE_HOURS = 12       # CPU 時間がこれだけ増えていない Claude セッションを「止まっている」とみなす
+NOTIFY_EVERY = 3600   # 同じ種類の通知は 1 時間に 1 回まで
+
+DRY = "--dry" in sys.argv
+
+
+def sh(cmd):
+    return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
+
+
+def swap():
+    m = re.search(r"total = ([\d.]+)M\s+used = ([\d.]+)M", sh("sysctl vm.swapusage"))
+    total, used = (float(m.group(1)), float(m.group(2))) if m else (0.0, 0.0)
+    return used / 1024, total / 1024
+
+
+def disk_free_gb():
+    st = os.statvfs("/System/Volumes/Data")
+    return st.f_bavail * st.f_frsize / 1024**3
+
+
+def mem_free_pct():
+    m = re.search(r"free percentage: (\d+)%", sh("memory_pressure -Q"))
+    return int(m.group(1)) if m else -1
+
+
+def footprints():
+    """pid -> MB（top の MEM 列。圧縮されている分も含む）"""
+    out = {}
+    for line in sh("top -l 1 -stats pid,mem").splitlines():
+        m = re.match(r"\s*(\d+)\s+([\d.]+)([BKMG])\+?-?\s*$", line)
+        if m:
+            v = float(m.group(2)) * {"B": 1 / 1024**2, "K": 1 / 1024, "M": 1, "G": 1024}[m.group(3)]
+            out[int(m.group(1))] = v
+    return out
+
+
+def procs():
+    rows = []
+    for line in sh("ps -axo pid=,ppid=,etime=,time=,command=").splitlines():
+        p = line.split(None, 4)
+        if len(p) == 5:
+            rows.append({"pid": int(p[0]), "ppid": int(p[1]), "etime": p[2], "cpu": p[3], "cmd": p[4]})
+    return rows
+
+
+def secs(t):  # [[dd-]hh:]mm:ss(.xx)
+    d = 0
+    if "-" in t:
+        d, t = t.split("-")
+    parts = [float(x) for x in t.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0)
+    return int(d) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def cwd(pid):
+    out = sh(f"lsof -a -p {pid} -d cwd -Fn 2>/dev/null")
+    m = re.search(r"^n(.+)$", out, re.M)
+    return m.group(1).replace(str(HOME / "Documents/github"), "~gh") if m else "?"
+
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text())
+    except Exception:
+        return {}
+
+
+def save_state(s):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(s))
+
+
+def event(msg):
+    line = f"{time.strftime('%F %T')} {msg}"
+    print(line)
+    if not DRY:
+        with EVENTS.open("a") as f:
+            f.write(line + "\n")
+
+
+def notify(state, kind, msg):
+    last = state.setdefault("notified", {}).get(kind, 0)
+    if time.time() - last < NOTIFY_EVERY:
+        return
+    state["notified"][kind] = time.time()
+    event(f"通知[{kind}] {msg}")
+    if not DRY and shutil.which("terminal-notifier"):
+        subprocess.run(["terminal-notifier", "-title", "hostwatch", "-message", msg, "-group", f"hostwatch-{kind}"])
+
+
+def claude_sessions(rows, state):
+    """対話中の Claude セッション（MCP の子を持つ claude）と、止まっている時間"""
+    prev = state.get("cpu", {})
+    now = time.time()
+    out, cur = [], {}
+    for r in rows:
+        c = r["cmd"]
+        if not re.search(r"(^|/)claude( |$)", c) or "remote-control" in c or "stream-json" in c:
+            continue
+        cpu = secs(r["cpu"])
+        p = prev.get(str(r["pid"]))
+        since = now if not p or p["cpu"] != cpu else p["since"]
+        cur[str(r["pid"])] = {"cpu": cpu, "since": since}
+        out.append({**r, "idle_h": (now - since) / 3600, "age_h": secs(r["etime"]) / 3600})
+    state["cpu"] = cur
+    return out
+
+
+def descendants(rows, pid):
+    kids = {}
+    for r in rows:
+        kids.setdefault(r["ppid"], []).append(r)
+    out, stack = [], [pid]
+    while stack:
+        for k in kids.get(stack.pop(), []):
+            out.append(k)
+            stack.append(k["pid"])
+    return out
+
+
+def clean_disk():
+    freed = []
+    targets = [HOME / "Library/Developer/Xcode/DerivedData", HOME / ".npm/_cacache"]
+    for t in targets:
+        if t.exists():
+            size = sh(f"du -sh '{t}' 2>/dev/null").split("\t")[0]
+            if not DRY:
+                shutil.rmtree(t, ignore_errors=True)
+            freed.append(f"{t.name} {size}")
+    if shutil.which("brew") and not DRY:
+        sh("brew cleanup -s --prune=7 >/dev/null 2>&1")
+        freed.append("brew cleanup")
+    return freed
+
+
+def main():
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    state = load_state()
+    rows = procs()
+    fp = footprints()
+    su, st = swap()
+    ratio = su / st if st else 0
+    free = disk_free_gb()
+    sessions = claude_sessions(rows, state)
+    nodes = sum(1 for r in rows if re.search(r"(^|/)node ", r["cmd"]))
+    # MCP 本体の node だけ（Chrome の引数にも playwright-mcp の文字が入るので取り違えない）
+    pw = [r for r in rows if re.match(r"(\S*/)?node \S*/\.bin/playwright-mcp ", r["cmd"])]
+    pw_mb = sum(fp.get(r["pid"], 0) for r in pw)
+    orca_gb = sum(fp.get(r["pid"], 0) for r in rows if r["cmd"].startswith("/Applications/Orca.app/")) / 1024
+    orb_gb = sum(fp.get(r["pid"], 0) for r in rows if "OrbStack" in r["cmd"]) / 1024
+
+    if "report" in sys.argv:
+        print(f"swap {su:.1f}/{st:.1f}GB ({ratio:.0%})  空きメモリ {mem_free_pct()}%  ディスク空き {free:.0f}GB")
+        print(f"Claude セッション {len(sessions)}  node {nodes}  playwright-mcp {len(pw)} 個 計 {pw_mb/1024:.1f}GB  Orca {orca_gb:.1f}GB  OrbStack {orb_gb:.1f}GB")
+        print(f"\n{IDLE_HOURS} 時間以上 CPU を使っていない Claude セッション（閉じてよいか人が決める）:")
+        for s in sorted(sessions, key=lambda s: -s["idle_h"]):
+            if s["idle_h"] >= IDLE_HOURS:
+                mcp_mb = sum(fp.get(d["pid"], 0) for d in descendants(rows, s["pid"]))
+                print(f"  pid {s['pid']:>6}  起動 {s['age_h']:5.0f}h前  停止 {s['idle_h']:4.0f}h  子プロセス {mcp_mb/1024:4.1f}GB  {cwd(s['pid'])}")
+        print("\n※停止時間は hostwatch が測り始めてからの値。直近のイベント:")
+        print(sh(f"tail -5 '{EVENTS}' 2>/dev/null"))
+        save_state(state)
+        return
+
+    new = not CSV.exists()
+    if not DRY:
+        with CSV.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["time", "swap_gb", "swap_total_gb", "mem_free_pct", "disk_free_gb", "claude", "node", "playwright_gb", "orca_gb", "orbstack_gb"])
+            w.writerow([time.strftime("%F %T"), f"{su:.1f}", f"{st:.1f}", mem_free_pct(), f"{free:.0f}", len(sessions), nodes, f"{pw_mb/1024:.1f}", f"{orca_gb:.1f}", f"{orb_gb:.1f}"])
+
+    if ratio >= CRIT_SWAP:
+        killed = []
+        for r in pw:
+            mb = fp.get(r["pid"], 0)
+            if mb >= PW_LIMIT_MB:
+                if not DRY:
+                    try:
+                        os.kill(r["pid"], signal.SIGTERM)
+                    except ProcessLookupError:
+                        continue
+                killed.append(f"{r['pid']}({mb:.0f}MB)")
+        if killed:
+            event(f"swap {ratio:.0%}: 膨らんだ playwright-mcp を停止 {' '.join(killed)}（そのセッションでブラウザを使うときは /mcp で再接続）")
+    if ratio >= WARN_SWAP:
+        idle = sum(1 for s in sessions if s["idle_h"] >= IDLE_HOURS)
+        notify(state, "swap", f"swap {su:.0f}/{st:.0f}GB。Claude {len(sessions)} 個（{IDLE_HOURS}h 以上止まっている {idle} 個）。hostwatch report で一覧")
+    if free < DISK_LOW_GB:
+        freed = clean_disk()
+        event(f"ディスク空き {free:.0f}GB: キャッシュを削除 {', '.join(freed)} → 空き {disk_free_gb():.0f}GB")
+    if free < DISK_WARN_GB:
+        notify(state, "disk", f"ディスク空き {disk_free_gb():.0f}GB")
+    if orca_gb >= ORCA_WARN_GB:
+        notify(state, "orca", f"Orca が {orca_gb:.1f}GB。使っていないタブを閉じるか Orca を再起動")
+    if not DRY:
+        save_state(state)
+
+
+if __name__ == "__main__":
+    main()
