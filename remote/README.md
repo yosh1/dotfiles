@@ -60,7 +60,9 @@ Remote Control の常駐（`--autostart`）は入れていない。要るとき�
 
 ## 母艦が落ちる（メモリ・ディスク）— `--hostwatch`（2026-12-25）
 
-`./remote/setup-host.sh --hostwatch` で `jp.kaino.hostwatch` を 10 分ごとに回す。
+`./remote/setup-host.sh --hostwatch` で `jp.kaino.hostwatch` を 10 分ごとに回す。母艦でない Mac（MacBook Pro など）は `./remote/install-hostwatch.sh` だけを流す（`setup-host.sh` は ssh・スリープ設定まで変えるので使わない）。外すときは `--remove`。
+
+入れた端末（2026-12-25）: Mac mini・MacBook Air M3。MacBook Pro M5 は未（オフラインだったため。開いたら `cd ~/Documents/github/dotfiles && git pull && ./remote/install-hostwatch.sh`）。Windows（win11-msi）・iPad・iPhone・Fold は macOS 専用のスクリプトなので対象外。
 
 - 原因（2026-12-25 の計測）: Orca で開いた Claude セッションが 2 日で 31 個たまり、各セッションが MCP（playwright・firecrawl・grafana・context7…）を起動して node が 361 個。長く動いた playwright-mcp は 1 個 0.7〜1.9GB に膨らみ、45 個で計 14.9GB。swap 33/34GB（97%）で、落ちる直前だった。OrbStack（twenty-app-dev など）も 5.5GB。
 - 自動でやる（取り消せる）: swap 80% 以上で 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。

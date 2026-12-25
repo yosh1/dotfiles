@@ -141,18 +141,7 @@ if [ "$TMUXBASE" = 1 ]; then
 fi
 
 # ---------- 7. hostwatch (memory / disk watchdog) ----------
-if [ "$HOSTWATCH" = 1 ]; then
-  # launchd からは ~/Documents の中を読めない（TCC）ので、本体を ~/.local/libexec に写して使う
-  mkdir -p ~/.local/libexec/kaino ~/Library/Logs/kaino
-  cp "$R/bin/hostwatch" ~/.local/libexec/kaino/hostwatch && chmod +x ~/.local/libexec/kaino/hostwatch
-  ln -sf ~/.local/libexec/kaino/hostwatch ~/.local/bin/hostwatch
-  PL=~/Library/LaunchAgents/jp.kaino.hostwatch.plist
-  sed "s|__HOME__|$HOME|g" "$R/launchd/jp.kaino.hostwatch.plist" > "$PL"
-  plutil -lint "$PL" >/dev/null
-  launchctl bootout gui/$(id -u)/jp.kaino.hostwatch 2>/dev/null || true
-  launchctl bootstrap gui/$(id -u) "$PL"
-  ok "hostwatch: 10 分ごと（記録 ~/Library/Logs/kaino/hostwatch.csv・hostwatch report で一覧）"
-fi
+[ "$HOSTWATCH" = 1 ] && "$R/install-hostwatch.sh"
 
 echo
 ok "完了。確認: 窓口端末から  ssh <host> cc ls  /  mosh <host> -- cc pi"
