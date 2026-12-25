@@ -19,7 +19,7 @@
 | `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air 用：スリープ完全無効・ふたを閉じても寝ない） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
-| `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。swap 80% 以上で 1GB を超えた playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、60% / 40GB / Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
+| `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。swap が実メモリの 125% を超えたら 1GB 超の playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、swap 実メモリの 50%・ディスク空き 40GB・Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
 | `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
 | `clients/setup-client.sh` | 窓口端末（WSL・Termux・Mac）を1行で設定 |
 | `companies` | 略称とディレクトリの対応（hub, pi, aio, mb, q2a, nco, v4w, pa, me） |
@@ -62,10 +62,11 @@ Remote Control の常駐（`--autostart`）は入れていない。要るとき�
 
 `./remote/setup-host.sh --hostwatch` で `jp.kaino.hostwatch` を 10 分ごとに回す。母艦でない Mac（MacBook Pro など）は `./remote/install-hostwatch.sh` だけを流す（`setup-host.sh` は ssh・スリープ設定まで変えるので使わない）。外すときは `--remove`。
 
-入れた端末（2026-12-25）: Mac mini・MacBook Air M3。MacBook Pro M5 は未（オフラインだったため。開いたら `cd ~/Documents/github/dotfiles && git pull && ./remote/install-hostwatch.sh`）。Windows（win11-msi）・iPad・iPhone・Fold は macOS 専用のスクリプトなので対象外。
+入れた端末（2026-12-25）: Mac mini・MacBook Air M3（Air は ssh から git が `--version` でも固まるため、scp で送って入れた。Air の dotfiles は古いまま）。MacBook Pro M5 は未（オフラインだったため。開いたら `cd ~/Documents/github/dotfiles && git pull && ./remote/install-hostwatch.sh`）。Windows（win11-msi）・iPad・iPhone・Fold は macOS 専用のスクリプトなので対象外。
 
 - 原因（2026-12-25 の計測）: Orca で開いた Claude セッションが 2 日で 31 個たまり、各セッションが MCP（playwright・firecrawl・grafana・context7…）を起動して node が 361 個。長く動いた playwright-mcp は 1 個 0.7〜1.9GB に膨らみ、45 個で計 14.9GB。swap 33/34GB（97%）で、落ちる直前だった。OrbStack（twenty-app-dev など）も 5.5GB。
-- 自動でやる（取り消せる）: swap 80% 以上で 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。
+- swap は「使用量 ÷ 実メモリ」で見る。macOS は swap の総量を足りなくなるたびに増やすので、総量に対する割合では判定にならない（Air で 2GB 中 1.3GB が 64% と出て誤報した）。
+- 自動でやる（取り消せる）: swap が実メモリの 125%（16GB 機で 20GB）を超えたら 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。
 - 人が決める（通知と `hostwatch report` に出すだけ）: 長く止まっている Claude セッションを閉じるか、Orca の再起動、OrbStack のコンテナ。セッションを閉じても `claude --resume` で戻れる。
 - 通知は Mac mini の画面（terminal-notifier）だけ。出先からは `ssh mini hostwatch report` で見る。
 - しきい値はスクリプト先頭の定数。止めた記録は `~/Library/Logs/kaino/hostwatch.log`。

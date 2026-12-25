@@ -26,8 +26,10 @@ CSV = LOG_DIR / "hostwatch.csv"
 EVENTS = LOG_DIR / "hostwatch.log"
 STATE = HOME / ".local/state/hostwatch.json"
 
-WARN_SWAP = 0.60      # swap 使用率: 通知
-CRIT_SWAP = 0.80      # swap 使用率: playwright-mcp を止める
+# swap は使用量 ÷ 実メモリで見る。macOS は swap の総量を足りなくなるたび 1GB ずつ増やすので、
+# 総量に対する割合では 2GB 中 1.3GB でも 64% になり、判定にならない（2026-12-25 MacBook Air で誤報）。
+WARN_SWAP = 0.5       # 実メモリの 50%（16GB 機で 8GB）: 通知
+CRIT_SWAP = 1.25      # 実メモリの 125%（16GB 機で 20GB）: playwright-mcp を止める
 PW_LIMIT_MB = 1000    # これを超えた playwright-mcp を止める（CRIT のときだけ）
 DISK_WARN_GB = 40
 DISK_LOW_GB = 25
@@ -175,7 +177,8 @@ def main():
     rows = procs()
     fp = footprints()
     su, st = swap()
-    ratio = su / st if st else 0
+    ram_gb = int(sh("sysctl -n hw.memsize")) / 1024**3
+    ratio = su / ram_gb
     free = disk_free_gb()
     sessions = claude_sessions(rows, state)
     nodes = sum(1 for r in rows if re.search(r"(^|/)node ", r["cmd"]))
@@ -186,7 +189,7 @@ def main():
     orb_gb = sum(fp.get(r["pid"], 0) for r in rows if "OrbStack" in r["cmd"]) / 1024
 
     if "report" in sys.argv:
-        print(f"swap {su:.1f}/{st:.1f}GB ({ratio:.0%})  空きメモリ {mem_free_pct()}%  ディスク空き {free:.0f}GB")
+        print(f"swap {su:.1f}GB（実メモリ {ram_gb:.0f}GB の {ratio:.0%}）  空きメモリ {mem_free_pct()}%  ディスク空き {free:.0f}GB")
         print(f"Claude セッション {len(sessions)}  node {nodes}  playwright-mcp {len(pw)} 個 計 {pw_mb/1024:.1f}GB  Orca {orca_gb:.1f}GB  OrbStack {orb_gb:.1f}GB")
         print(f"\n{IDLE_HOURS} 時間以上 CPU を使っていない Claude セッション（閉じてよいか人が決める）:")
         for s in sorted(sessions, key=lambda s: -s["idle_h"]):
@@ -218,10 +221,10 @@ def main():
                         continue
                 killed.append(f"{r['pid']}({mb:.0f}MB)")
         if killed:
-            event(f"swap {ratio:.0%}: 膨らんだ playwright-mcp を停止 {' '.join(killed)}（そのセッションでブラウザを使うときは /mcp で再接続）")
+            event(f"swap {su:.0f}GB（実メモリの {ratio:.0%}）: 膨らんだ playwright-mcp を停止 {' '.join(killed)}（そのセッションでブラウザを使うときは /mcp で再接続）")
     if ratio >= WARN_SWAP:
         idle = sum(1 for s in sessions if s["idle_h"] >= IDLE_HOURS)
-        notify(state, "swap", f"swap {su:.0f}/{st:.0f}GB。Claude {len(sessions)} 個（{IDLE_HOURS}h 以上止まっている {idle} 個）。hostwatch report で一覧")
+        notify(state, "swap", f"swap {su:.0f}GB（実メモリ {ram_gb:.0f}GB の {ratio:.0%}）。Claude {len(sessions)} 個（{IDLE_HOURS}h 以上止まっている {idle} 個）。hostwatch report で一覧")
     if free < DISK_LOW_GB:
         freed = clean_disk()
         event(f"ディスク空き {free:.0f}GB: キャッシュを削除 {', '.join(freed)} → 空き {disk_free_gb():.0f}GB")
