@@ -28,7 +28,11 @@ remote/voice-bridge/install.sh --remove   # 外す（launchd と tailscale serve
 | 居座り | stream-json の `result` で返事を確定し、20 秒待って終わらなければプロセスグループごと止める（12/26 に裏の `op item list` が止まって 5 分返らなかった） |
 | 同時実行 | 1 件ずつ。処理中は「前の依頼をまだ処理しています」と返す |
 
-## iPhone のショートカット（人が作る）
+## iPhone のショートカット
+
+**楽な方法**：`make-shortcuts.py` で作って `shortcuts sign` した `.shortcut` を iCloud Drive の `Claude/` に置いてある（12/26）。iPhone のファイル App → iCloud Drive → Claude で 2 つをタップし「ショートカットを追加」。実機での取り込みは未検証で、だめなら下の手順で手で作る。
+
+**手で作る場合**
 
 前提：iPhone の Tailscale がつながっていること（Tailscale アプリの設定で「VPN On Demand」をオンにしておくと切れにくい）。
 URL の `<mini>` は Mac mini の MagicDNS 名（`tailscale serve status` に出る。実際の値は `me/docs/human-only-ops-elimination-2026-12.md`）。
