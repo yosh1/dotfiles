@@ -1,0 +1,49 @@
+# voice-bridge：声（Siri ショートカット）から Mac mini の Claude に頼む
+
+iPhone・Apple Watch・AirPods の「Hey Siri, クロード」→ 口述 → Tailscale → Mac mini の `claude -p` → 返事を読み上げ。
+家の外でも同じように使える。マイク端末（ESP32-S3）を買う前に、声で頼む使い方が定着するかを確かめるための入口（2026-12-26）。
+
+```
+iPhone ショートカット ──POST /ask──▶ tailscale serve（tailnet :8765・Tailscale-User-Login を付ける）
+                                        └▶ 127.0.0.1:8766 server.py ─▶ claude-agent -p（~/Documents/github で起動）
+```
+
+## 入れる・外す（Mac mini）
+
+```sh
+remote/voice-bridge/install.sh            # 入れる・server.py を直したら流し直す
+remote/voice-bridge/install.sh --remove   # 外す（launchd と tailscale serve を戻す）
+```
+
+- 先に `me/tools/agent-jobs/install.sh`（`claude-agent` と長期トークン）が入っていること。
+- 許可する利用者は、その端末の Tailscale のログイン名（自分）を install.sh が読み取って launchd に渡す。公開リポなのでここに書かない。
+- ログ：`~/Library/Logs/kaino/voice/YYYY-MM.log`（受付・完了・拒否と文字数だけ。依頼文と返事は残さない）。
+
+## 守り
+
+| 何を | どうやって |
+|---|---|
+| 自分以外を断る | 127.0.0.1 だけで待ち、外からは tailscale serve 経由だけ。serve が付ける `Tailscale-User-Login` を照合する。iPhone にトークンを置かない。名乗りを偽った要求は serve が本物の名前に書き換える（12/26 実測） |
+| 声で送信させない | 声には本人確認が無い（テレビ・来客でも動く）。`CLAUDE_AUTONOMY_ASK=1` で送信・投稿・マージ・デプロイを hook が止める。指示でも下書きまでにさせる |
+| 居座り | stream-json の `result` で返事を確定し、20 秒待って終わらなければプロセスグループごと止める（12/26 に裏の `op item list` が止まって 5 分返らなかった） |
+| 同時実行 | 1 件ずつ。処理中は「前の依頼をまだ処理しています」と返す |
+
+## iPhone のショートカット（人が作る）
+
+前提：iPhone の Tailscale がつながっていること（Tailscale アプリの設定で「VPN On Demand」をオンにしておくと切れにくい）。
+URL の `<mini>` は Mac mini の MagicDNS 名（`tailscale serve status` に出る。実際の値は `me/docs/human-only-ops-elimination-2026-12.md`）。
+
+**1. 「クロード」**（Siri で「クロード」と言うと起動）
+1. 「テキストを音声入力」：言語＝日本語、聞き取りを停止＝一時停止後
+2. 「URL の内容を取得」：URL＝`http://<mini>:8765/ask`、方法＝POST、本文を要求＝JSON、フィールド `text`（テキスト）＝「音声入力されたテキスト」
+3. 「テキストを読み上げる」：入力＝「URL の内容」
+
+**2. 「クロードの結果」**（45 秒で終わらなかった依頼の答えを聞く）
+1. 「URL の内容を取得」：URL＝`http://<mini>:8765/last`（GET）
+2. 「テキストを読み上げる」
+
+## 分かっている制約（12/26 時点）
+
+- 返事まで：簡単な質問で約 5 秒、道具を使うと 10〜60 秒。45 秒を超えると「あとで結果を聞いて」と返し、裏で続ける。ショートカット側の待ち時間の上限は未検証。
+- 無人用の長期トークンで動くため、**claude.ai のコネクタ（Todoist・Gmail・Google Calendar）は使えない**。メール・予定は multi-mcp で読める。Todoist は API トークンを用意して MCP を足すまで答えられない（「つなぐ道具が無い」と正直に返すことは確認済み）。
+- 起動フォルダは `~/Documents/github`（振り分けの CLAUDE.md）。会社は依頼の中身から決めさせる。
