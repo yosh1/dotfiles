@@ -45,5 +45,5 @@ URL の `<mini>` は Mac mini の MagicDNS 名（`tailscale serve status` に出
 ## 分かっている制約（12/26 時点）
 
 - 返事まで：簡単な質問で約 5 秒、道具を使うと 10〜60 秒。45 秒を超えると「あとで結果を聞いて」と返し、裏で続ける。ショートカット側の待ち時間の上限は未検証。
-- 無人用の長期トークンで動くため、**claude.ai のコネクタ（Todoist・Gmail・Google Calendar）は使えない**。メール・予定は multi-mcp で読める。Todoist は API トークンを用意して MCP を足すまで答えられない（「つなぐ道具が無い」と正直に返すことは確認済み）。
+- 先に普段のログインの claude（claude.ai の Todoist・Gmail・カレンダー連携が使える）で動かし、起動直後に認証で失敗したら無人用の長期トークンの claude-agent で動かし直す（連携は使えないが期限で切れない）。順番は環境変数 `VOICE_CLAUDES`。
 - 起動フォルダは `~/Documents/github`（振り分けの CLAUDE.md）。会社は依頼の中身から決めさせる。

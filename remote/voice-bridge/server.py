@@ -26,7 +26,11 @@ from pathlib import Path
 
 PORT = int(os.environ.get("VOICE_PORT", "8766"))  # tailscale serve は tailnet 側 8765 → ここ
 ALLOWED_LOGIN = os.environ.get("VOICE_ALLOWED_LOGIN", "")
-CLAUDE = os.environ.get("VOICE_CLAUDE", str(Path.home() / ".local/libexec/kaino/claude-agent"))
+# 先に普段のログインの claude（claude.ai の Todoist・Gmail・カレンダー連携が使える）、
+# 認証で失敗したら無人用の長期トークンの claude-agent（連携は使えないが期限で切れない）。
+CLAUDES = [c for c in os.environ.get(
+    "VOICE_CLAUDES", "/opt/homebrew/bin/claude:" + str(Path.home() / ".local/libexec/kaino/claude-agent")).split(":") if c]
+AUTH_WORDS = ("login", "log in", "authenticat", "oauth", "token", "401", "ログイン")
 WORKDIR = os.environ.get("VOICE_WORKDIR", str(Path.home() / "Documents/github"))
 SYNC_TIMEOUT = float(os.environ.get("VOICE_SYNC_TIMEOUT", "45"))
 JOB_TIMEOUT = float(os.environ.get("VOICE_JOB_TIMEOUT", "900"))
@@ -54,15 +58,31 @@ def _log(line):
 
 
 def _run(text, done):
+    answer, state, auth_fail = "", "失敗", False
+    for i, claude in enumerate(CLAUDES):
+        answer, state, auth_fail = _run_one(claude, text)
+        if not auth_fail:
+            break
+        _log("認証で失敗したので次へ: %s" % os.path.basename(claude))
+    else:
+        answer = "Claude を起動できませんでした。Mac mini でログインし直すか、長期トークンを入れ直す必要があります。"
+    _last.update(state=state, answer=answer, at=datetime.now().strftime("%H:%M"))
+    _log("%s chars=%d" % (state, len(answer)))
+    done.set()
+    _lock.release()
+
+
+def _run_one(claude, text):
     """claude を stream-json で動かし、result が出たら返事を確定する。
     result のあとも裏のコマンドや hook で claude が終わらないことがある（12/26 に op が止まって 5 分待った）ので、
     RESULT_GRACE 秒待っても終わらなければプロセスグループごと止める。"""
     env = dict(os.environ, CLAUDE_AUTONOMY_ASK="1")
-    answer, state = "", "失敗"
+    answer, state, got_result = "", "失敗", False
+    started = time.time()
     p = None
     try:
         p = subprocess.Popen(
-            [CLAUDE, "-p", text, "--append-system-prompt", SYSTEM,
+            [claude, "-p", text, "--append-system-prompt", SYSTEM,
              "--permission-mode", "bypassPermissions", "--output-format", "stream-json", "--verbose"],
             cwd=WORKDIR, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, start_new_session=True,
@@ -75,6 +95,7 @@ def _run(text, done):
             except ValueError:
                 continue
             if ev.get("type") == "result":
+                got_result = True
                 answer = str(ev.get("result") or "").strip()
                 state = "失敗" if ev.get("is_error") else "完了"
                 break
@@ -90,10 +111,10 @@ def _run(text, done):
         answer, state = "起動できませんでした: %s" % e, "失敗"
         if p is not None:
             _killpg(p)
-    _last.update(state=state, answer=answer, at=datetime.now().strftime("%H:%M"))
-    _log("%s chars=%d" % (state, len(answer)))
-    done.set()
-    _lock.release()
+    # 認証切れは起動直後に result なしで終わるか、エラーの result に認証の語が出る。時間切れは切り替えない。
+    quick = time.time() - started < 60
+    auth_fail = state == "失敗" and quick and (not got_result or any(w in answer.lower() for w in AUTH_WORDS))
+    return answer, state, auth_fail
 
 
 def _killpg(p):
