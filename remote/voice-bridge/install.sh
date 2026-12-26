@@ -45,4 +45,4 @@ launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 "$TS" serve --bg --yes --http=8765 http://127.0.0.1:8766
 sleep 1
-curl -fsS http://127.0.0.1:8766/health >/dev/null && echo "✅ $LABEL（127.0.0.1:8766 ← tailnet :8765）"
+curl -fsS http://127.0.0.1:8766/health >/dev/null && echo "✅ ${LABEL}（127.0.0.1:8766 ← tailnet :8765）"
