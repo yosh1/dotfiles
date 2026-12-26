@@ -26,24 +26,28 @@ function setup(t) {
 }
 const limit = () => { throw new LimitError(); };
 
+// 2026-12-27: 金庫を絞って取り直すようにしたので、PR #19 の版より呼び出しが減る（テスト1・2・4の回数を直した）
 test("一覧は1日使い回し、金庫は ID で指定し、値は保存しない", (t) => {
   const s = setup(t);
   assert.equal(s.find("Site")[0].vaultId, "idA");
-  assert.deepEqual(s.calls.map((c) => c.replace(/ --categories.*| --format.*/, "")), ["vault list", "item list --vault idA", "item list --vault idB"]);
-  s.clock += TTL_MS - 1; s.find("Site"); assert.equal(s.calls.length, 3);
-  s.clock += 2; s.find("Site"); assert.equal(s.calls.length, 6);
+  assert.deepEqual(s.calls.map((c) => c.replace(/ --categories.*| --format.*/, "")), ["vault list", "item list --vault idA"], "見つかった金庫で止める");
+  s.clock += TTL_MS - 1; s.find("Site"); assert.equal(s.calls.length, 2);
+  s.clock += 2; s.find("Site");
+  assert.deepEqual(s.calls.slice(2).map((c) => c.replace(/ --categories.*/, "")), ["item list --vault idA"], "古くなったら合う項目の金庫だけ。金庫の ID は引き直さない");
   const raw = readFileSync(s.file, "utf8");
   assert.doesNotMatch(raw, /SECRET|yoshi@/); assert.match(raw, /yo\*\*\*@example\.com/);
+  assert.doesNotMatch(raw, /対象外|idX/, "会社の金庫でないものの名前・ID は残さない");
   assert.equal(statSync(s.file).mode & 0o777, 0o600);
 });
 
 test("合う項目が無ければ取り直すが、10分に1回まで", (t) => {
   const s = setup(t); s.find("Site");
+  s.clock += 1; assert.deepEqual(s.find("New"), []); assert.equal(s.calls.length, 3, "直後でも、まだ取っていない金庫（B）だけは1回取る");
   assert.deepEqual(s.find("New"), []); assert.equal(s.calls.length, 3, "直後は取り直さない");
-  s.clock += MIN_INTERVAL_MS; s.items.idB = [{ id: "i2", title: "New", urls: [] }];
-  assert.equal(s.find("New")[0].id, "i2"); assert.equal(s.calls.length, 6);
-  s.find("Site", { refresh: true }); assert.equal(s.calls.length, 6, "refresh も下限を守る");
-  s.clock += MIN_INTERVAL_MS; s.find("Site", { refresh: true }); assert.equal(s.calls.length, 9);
+  s.clock += MIN_INTERVAL_MS; s.items.idA.push({ id: "i2", title: "New", urls: [] });
+  assert.equal(s.find("New")[0].id, "i2"); assert.equal(s.calls.length, 4, "取ってから長い金庫（A）から見て、見つかったら止める");
+  s.find("Site", { refresh: true }); assert.equal(s.calls.length, 4, "refresh も下限を守る");
+  s.clock += MIN_INTERVAL_MS; s.find("Site", { refresh: true }); assert.equal(s.calls.length, 6, "refresh は全部の金庫");
 });
 
 test("上限のときは上限と返し、一覧を空で上書きしない・くり返し呼ばない", (t) => {
@@ -58,15 +62,55 @@ test("上限のときは上限と返し、一覧を空で上書きしない・�
   assert.equal(readFileSync(s.file, "utf8"), before);
 });
 
-test("一部の金庫だけ失敗した一覧は10分で取り直し、全部失敗なら保存しない", (t) => {
-  const s = setup(t);
-  s.fail = (a) => { if (a.includes("idB")) throw new Error("x"); };
-  s.find("Site"); s.clock += MIN_INTERVAL_MS; s.find("Site"); assert.equal(s.calls.length, 6);
+test("取れなかった金庫は前の一覧を残し、全部失敗なら保存しない", (t) => {
+  const s = setup(t); s.items.idB = [{ id: "i2", title: "BSite", urls: [] }];
+  s.find("BSite"); assert.equal(s.calls.length, 3);
+  s.clock += TTL_MS + 1; s.fail = (a) => { if (a.includes("idB")) throw new Error("x"); };
+  assert.equal(s.find("BSite").length, 1, "取り直しに失敗しても前の一覧で続ける");
+  assert.match(readFileSync(s.file, "utf8"), /BSite/);
+  s.fail = null; s.clock += MIN_INTERVAL_MS; const n = s.calls.length; s.find("BSite");
+  assert.deepEqual(s.calls.slice(n).map((c) => c.split(" --")[0]), ["vault list", "item list"], "失敗のあとは金庫の ID を引き直す（作り直された金庫に備える）");
   const u = setup(t); u.fail = (a) => { if (a[0] === "item") throw new Error("x"); };
   assert.throws(() => u.find("Site"), /取れませんでした/); assert.ok(!existsSync(u.file));
   assert.throws(() => u.find("Site"), /まだ取り直しません/);
   const e = setup(t); e.items.idA = [];
   assert.deepEqual(e.find("Site"), []); assert.ok(!existsSync(e.file), "0件の一覧は保存しない");
+});
+
+test("項目があった金庫が急に0件を返したら、前の一覧を残す", (t) => {
+  const s = setup(t); s.find("Site");
+  s.clock += TTL_MS + 1; s.items.idA = [];
+  assert.equal(s.find("Site").length, 1);
+  assert.match(readFileSync(s.file, "utf8"), /"i1"/);
+});
+
+test("合う項目が無いとき、見つかった金庫で止める。どこにも無ければ全部見る", (t) => {
+  const s = setup(t);
+  const p5 = { company: "five", vaults: ["A", "B", "C", "D", "E"] };
+  s.items = { idA: [], idB: [], idC: [{ id: "c1", title: "C", urls: [] }], idD: [], idE: [] };
+  const op = (argv) => { s.calls.push(argv.join(" ")); if (argv[0] === "vault") return JSON.stringify(["A", "B", "C", "D", "E"].map((n) => ({ id: `id${n}`, name: n }))); return JSON.stringify(s.items[argv[argv.indexOf("--vault") + 1]]); };
+  const f = (title) => findItems(p5, op, (all) => all.filter((i) => i.title === title), { dir: s.dir, now: () => s.clock });
+  assert.equal(f("C")[0].id, "c1"); assert.equal(s.calls.length, 4, "vault list と A・B・C");
+  s.clock += MIN_INTERVAL_MS; assert.deepEqual(f("無い"), []); assert.equal(s.calls.length, 9, "どこにも無ければ5つとも");
+  s.clock += 1; assert.deepEqual(f("無い"), []); assert.equal(s.calls.length, 9, "続けては取り直さない");
+  assert.equal(f("C").length, 1); assert.equal(s.calls.length, 9);
+});
+
+test("起動直後に別の金庫のサイトを続けて開いても、まだ取っていない金庫は見る（上限のときは見ない）", (t) => {
+  const s = setup(t); s.items.idB = [{ id: "i2", title: "BSite", urls: [] }];
+  s.find("Site"); assert.equal(s.calls.length, 2);
+  s.clock += 1; assert.equal(s.find("BSite")[0].id, "i2"); assert.equal(s.calls.length, 3, "B だけ取る");
+  const u = setup(t); u.find("Site"); u.clock += MIN_INTERVAL_MS;
+  u.fail = limit; assert.throws(() => u.find("無い"), LimitError);
+  const n = u.calls.length; u.fail = null; u.clock += 1;
+  assert.throws(() => u.find("無い"), LimitError); assert.equal(u.calls.length, n, "上限のあとは10分たつまで何も呼ばない");
+});
+
+test("PR #19 の形の一覧を引き継ぐ", (t) => {
+  const s = setup(t);
+  mkdirSync(s.dir, { recursive: true });
+  writeFileSync(s.file, JSON.stringify({ at: s.clock, partial: false, items: [{ id: "i1", vault: "A", vaultId: "idA", title: "Site", urls: [] }] }));
+  assert.equal(s.find("Site")[0].id, "i1"); assert.equal(s.calls.length, 0);
 });
 
 // 本物の op の場所だけ偽物に差し替えた op-shim.sh の写しを使う
