@@ -6,6 +6,32 @@
 REAL=/opt/homebrew/bin/op
 [ -x "$REAL" ] || REAL=/usr/local/bin/op
 
+# サービスアカウントで動かす呼び出し（1日の上限に数えられるもの）を記録する。残すのは時刻・サブコマンド・呼び出し元（エージェント/親プロセス名/フォルダ）だけ。
+# 引数の値・op:// の参照先・トークンは残さない（サブコマンドも、下の決まった語に合うものだけ書く）。記録に失敗しても op は止めない。
+log_call() {
+  local sub=other who parent dir log="$HOME/.cache/op-agent/calls.log"
+  case "${1:-}" in
+    read|inject|run|whoami|signin|signout|update) sub="$1" ;;
+    item|vault|document|user|group|account|service-account|connect|events-api|plugin|environment)
+      sub="$1"
+      case "${2:-}" in get|list|create|edit|delete|move|share|template|ratelimit|ratelimits|read|init|run) sub="$1 $2" ;; esac ;;
+  esac
+  if [ -n "${OP_AGENT_CALLER:-}" ]; then who="$OP_AGENT_CALLER"
+  elif [ "${CLAUDECODE:-}" = "1" ]; then who=claude
+  elif [ -n "${CODEX_THREAD_ID:-}" ]; then who=codex
+  elif [ -n "${AI_AGENT:-}" ]; then who=agent
+  else who=other; fi
+  parent="$(ps -o comm= -p "$PPID")"
+  dir="${PWD/#$HOME/~}"
+  ( umask 077
+    mkdir -p "${log%/*}"
+    [ "$(stat -f %z "$log" || echo 0)" -gt 1000000 ] && mv -f "$log" "$log.1"
+    printf '%s\t%s\t%s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$sub" \
+      "$(printf '%s/%s %s' "$who" "${parent##*/}" "$dir" | tr -d '\000-\037')" >> "$log" )
+} >/dev/null 2>&1 </dev/null
+
+[ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && log_call "$@"
+
 if { [ "${CLAUDECODE:-}" != "1" ] && [ -z "${AI_AGENT:-}" ] && [ -z "${CODEX_THREAD_ID:-}" ]; } || [ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] || [ -n "${OP_AGENT_USE_DESKTOP:-}" ]; then
   exec "$REAL" "$@"
 fi
@@ -46,4 +72,5 @@ for a in "$@"; do
   esac
   ARGS+=("$a")
 done
+log_call "$@"
 OP_SERVICE_ACCOUNT_TOKEN="$TOKEN" exec "$REAL" "${ARGS[@]}"

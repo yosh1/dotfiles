@@ -9,7 +9,13 @@ const TOOLS = [
   {
     name: "login_candidates",
     description: "Playwright で開いている今のページのドメインに合う、1Password のログイン候補（名前と ID だけ）を返す。",
-    inputSchema: { type: "object", properties: { url_contains: { type: "string", description: "対象のタブを URL の一部で選ぶ（省略時は前面のタブ）" } } },
+    inputSchema: {
+      type: "object",
+      properties: {
+        url_contains: { type: "string", description: "対象のタブを URL の一部で選ぶ（省略時は前面のタブ）" },
+        refresh: { type: "boolean", description: "1Password に項目を足した・直した直後だけ true。一覧（1日使い回す）を取り直す。読み取り回数を多く使い、10分に1回まで" },
+      },
+    },
   },
   {
     name: "login_fill",
@@ -34,7 +40,7 @@ const text = (o, isError = false) => ({ content: [{ type: "text", text: JSON.str
 
 async function call(name, a = {}) {
   try {
-    if (name === "login_candidates") return text(await login({ list: true, urlContains: a.url_contains }));
+    if (name === "login_candidates") return text(await login({ list: true, refresh: !!a.refresh, urlContains: a.url_contains }));
     if (name === "login_fill") return text(await login({ item: a.item, otp: !!a.otp, submit: !!a.submit, urlContains: a.url_contains }));
     return text({ error: `unknown tool ${name}` }, true);
   } catch (e) {

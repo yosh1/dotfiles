@@ -3,17 +3,10 @@
 // - 値（ID・パスワード・ワンタイムコード）は返さない。Claude の会話に入らない。
 // - ページの登録ドメインと項目の URL が一致するときだけ入れる（item を指定しても同じ）。偽サイト対策。
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { ACCOUNT, profileOf } from "./profiles.mjs";
-
-const CACHE_TTL_MS = 10 * 60 * 1000;
-
-class LoginError extends Error {
-  constructor(message, extra = {}) { super(message); this.extra = extra; }
-}
+import { findItems, LoginError, runner } from "./item-index.mjs";
+import { profileOf } from "./profiles.mjs";
 
 function token(service) {
   try {
@@ -24,11 +17,7 @@ function token(service) {
   }
 }
 
-function opWith(service) {
-  const env = { ...process.env, OP_SERVICE_ACCOUNT_TOKEN: token(service) };
-  delete env.OP_ACCOUNT;
-  return (argv) => execFileSync("op", argv, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
-}
+const SHIM = fileURLToPath(new URL("./op-shim.sh", import.meta.url));
 
 // --- ドメインの比較 -------------------------------------------------------
 const norm = (h) => h.toLowerCase().replace(/^www\./, "");
@@ -45,38 +34,6 @@ export function site(h) {
   return p.slice(-n).join(".");
 }
 const sameSite = (a, b) => a && b && site(a) === site(b);
-
-// 候補を見分けるための ID のヒント（一部を伏せる）。例: yo***@pref.co.jp
-function mask(s) {
-  if (!s) return undefined;
-  const [u, d] = String(s).split("@");
-  const head = u.slice(0, 2) + "***";
-  return d ? `${head}@${d}` : head;
-}
-
-// --- 項目一覧（ID・名前・URL だけを10分キャッシュ） ------------------------
-function index(prof, op, force = false) {
-  const dir = join(homedir(), ".cache", "op-agent");
-  const file = join(dir, `index-${prof.company}.json`);
-  try {
-    if (!force && Date.now() - statSync(file).mtimeMs < CACHE_TTL_MS) return JSON.parse(readFileSync(file, "utf8"));
-  } catch {}
-  const items = [];
-  for (const vault of prof.vaults) {
-    let list;
-    try {
-      list = JSON.parse(op(["item", "list", "--vault", vault, "--categories", "Login", "--format", "json"]));
-    } catch {
-      continue; // サービスアカウントにまだ権限が無い金庫は飛ばす
-    }
-    for (const i of list) {
-      items.push({ id: i.id, vault, title: i.title, account: mask(i.additional_information), urls: (i.urls || []).map((u) => u.href).filter(Boolean) });
-    }
-  }
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(file, JSON.stringify(items), { mode: 0o600 });
-  return items;
-}
 
 // --- ページと入力欄 -------------------------------------------------------
 async function pickPage(browser, urlContains) {
@@ -121,7 +78,7 @@ const OTP_SEL = [
 ];
 
 // --- 本体 -----------------------------------------------------------------
-// opts: { item, otp, submit, list, urlContains, cwd }
+// opts: { item, otp, submit, list, refresh, urlContains, cwd }
 export async function login(opts = {}) {
   const state = {};
   try {
@@ -135,7 +92,7 @@ export async function login(opts = {}) {
 async function loginInner(opts, state) {
   const prof = profileOf(opts.cwd || process.cwd());
   if (!prof.vaults.length) throw new LoginError(`${prof.company} には自動ログイン用の金庫を設定していません`);
-  const op = opWith(prof.keychainService);
+  const op = runner(SHIM, token(prof.keychainService));
   let browser;
   try {
     browser = state.browser = await chromium.connectOverCDP(prof.cdp);
@@ -144,10 +101,9 @@ async function loginInner(opts, state) {
   }
   const page = await pickPage(browser, opts.urlContains);
   const host = hostOf(page.url());
-  let all = index(prof, op);
-  if (!all.some((i) => i.urls.some((u) => sameSite(hostOf(u), host)))) all = index(prof, op, true);
-  let cands = all.filter((i) => i.urls.some((u) => sameSite(hostOf(u), host)));
-  if (opts.item) cands = cands.filter((i) => i.id === opts.item || i.title === opts.item || i.title.includes(opts.item));
+  const match = (all) => all.filter((i) => i.urls.some((u) => sameSite(hostOf(u), host)) &&
+    (!opts.item || i.id === opts.item || i.title === opts.item || i.title.includes(opts.item)));
+  const cands = findItems(prof, op, match, { refresh: !!opts.refresh });
   const brief = cands.map((c) => ({ id: c.id, title: c.title, account: c.account }));
   if (opts.list) return { company: prof.company, page: host, candidates: brief };
   if (!cands.length) throw new LoginError(`このページ（${host}）に合うログインが ${prof.company} の金庫にありません`, { company: prof.company });
@@ -157,14 +113,14 @@ async function loginInner(opts, state) {
   const filled = [];
   let submitEl;
   if (opts.otp) {
-    const code = op(["item", "get", item.id, "--vault", item.vault, "--otp"]).trim();
+    const code = op(["item", "get", item.id, "--vault", item.vaultId, "--otp"]).trim();
     const el = await firstVisible(page, OTP_SEL);
     if (!el) throw new LoginError("ワンタイムコードの入力欄が見つかりません", { item: item.title });
     await el.fill(code);
     filled.push("otp");
     submitEl = el;
   } else {
-    const full = JSON.parse(op(["item", "get", item.id, "--vault", item.vault, "--reveal", "--format", "json"]));
+    const full = JSON.parse(op(["item", "get", item.id, "--vault", item.vaultId, "--reveal", "--format", "json"]));
     const val = (p) => (full.fields || []).find((f) => f.purpose === p)?.value;
     const pass = await firstVisible(page, PASS_SEL);
     const user = await firstVisible(page, USER_SEL);
