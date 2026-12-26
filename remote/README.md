@@ -18,7 +18,7 @@
 |---|---|
 | `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air 用：スリープ完全無効・ふたを閉じても寝ない） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
-| `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir` を tmux セッション `rc` で常駐。落ちたら15秒後に再起動 |
+| `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir --no-create-session-in-dir` を tmux セッション `rc` で常駐（待つだけ。セッションはアプリから開いたときに起動する）。落ちたら15秒後に再起動 |
 | `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。swap が実メモリの 125% を超えたら 1GB 超の playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、swap 実メモリの 50%・ディスク空き 40GB・Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
 | `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
 | `clients/setup-client.sh` | 窓口端末（WSL・Termux・Mac）を1行で設定 |
@@ -69,6 +69,8 @@ Remote Control の常駐（`--autostart`）は入れていない。要るとき�
 - 自動でやる（取り消せる）: swap が実メモリの 125%（16GB 機で 20GB）を超えたら 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。
 - 人が決める（通知と `hostwatch report` に出すだけ）: 長く止まっている Claude セッションを閉じるか、Orca の再起動、OrbStack のコンテナ。セッションを閉じても `claude --resume` で戻れる。
 - 通知は Mac mini の画面（terminal-notifier）だけ。出先からは `ssh mini hostwatch report` で見る。
+- 使っていない分を起動しない（2026-12-26）: `rc-up` が会社ごとに先に作っていた未使用の9セッションが計約5GB（1つに MCP など約15プロセス）を占め、空の会社別 Chrome 6個も立ち上げていた。`--no-create-session-in-dir` で待受だけにした（9社で約0.4GB）。あわせて Playwright MCP を npx なしの node 直接起動、context7 を HTTP 版（`https://mcp.context7.com/mcp`。設定は各端末の `~/.claude.json`）に変えた。swap は 7.9GB → 5.5GB。
+- `rc-up` を止めてすぐ上げ直すと「already served by a terminal」が数分出る。サーバー側の古い登録が切れると自動で復帰するので待つ。
 - しきい値はスクリプト先頭の定数。止めた記録は `~/Library/Logs/kaino/hostwatch.log`。
 
 ## 窓口端末

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@playwright/mcp": "0.0.86",
     "playwright-core": "1.65.2"
   }
 }

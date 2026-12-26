@@ -9,6 +9,8 @@
 #   rc-up --status   show which servers are running
 #
 # Each server restarts itself if it exits (network drop, update, crash).
+# --no-create-session-in-dir: only the server waits; a session (and its ~15 MCP processes, ~0.5GB) starts
+# when you open one from the app. Pre-created sessions sat unused and cost ~5GB (2026-12-26).
 set -u
 
 ROOT="${CC_ROOT:-$HOME/Documents/github}"
@@ -70,7 +72,7 @@ for n in $targets; do
   if "$TMUX_BIN" list-windows -t "=$SESSION" -F '#W' 2>/dev/null | grep -qx "$n"; then
     print "running: $n"; continue
   fi
-  loop="while true; do NODE_OPTIONS=--tls-max-v1.2 '$CLAUDE_BIN' remote-control --spawn same-dir --name '$HOST $n' --remote-control-session-name-prefix '$n'; echo 'remote-control exited; restarting in 15s'; sleep 15; done"
+  loop="while true; do NODE_OPTIONS=--tls-max-v1.2 '$CLAUDE_BIN' remote-control --spawn same-dir --no-create-session-in-dir --name '$HOST $n' --remote-control-session-name-prefix '$n'; echo 'remote-control exited; restarting in 15s'; sleep 15; done"
   if "$TMUX_BIN" has-session -t "=$SESSION" 2>/dev/null; then
     "$TMUX_BIN" new-window -d -t "=$SESSION" -n "$n" -c "$d" "zsh -lc \"$loop\""
   else

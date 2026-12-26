@@ -15,7 +15,7 @@ iPhone / Fold / iPad
 | ファイル | 役割 |
 |---|---|
 | `profiles.mjs` | 会社の決め方と、会社ごとのポート・プロフィール・金庫の表。Claude Code を起動したディレクトリ（`~/Documents/github/<会社>/`）で決まる。会社でなければ `me` |
-| `playwright-mcp.sh` | MCP `playwright` の起動コマンド。会社の Chrome（`~/.playwright-mcp-profiles/<会社>`）を CDP 付きで1つだけ常駐させ、`@playwright/mcp@0.0.86` をつなぐ |
+| `playwright-mcp.sh` | MCP `playwright` の起動コマンド。会社の Chrome（`~/.playwright-mcp-profiles/<会社>`）を CDP 付きで1つだけ常駐させ、`@playwright/mcp@0.0.86` をつなぐ。このフォルダで `npm install` 済みなら node で直接起動し、無ければ npx（待つだけの npm プロセスが1セッションに1個増える）。版を上げるときは `package.json` と `MCP_VERSION` をそろえる |
 | `login-core.mjs` | ログイン入力の本体 |
 | `op-login-mcp.mjs` | MCP `op-login`（`login_candidates`・`login_fill`）。依存なしの stdio サーバー |
 | `op-login.mjs` | 同じことを手で試す CLI（`~/.local/bin/op-login`） |

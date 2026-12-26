@@ -22,5 +22,13 @@ if ! up; then
   for _ in $(seq 1 60); do up && break; sleep 0.5; done
 fi
 
-exec npx -y "@playwright/mcp@$MCP_VERSION" --cdp-endpoint "http://127.0.0.1:$PORT" \
+# npx 経由だと待つだけの npm プロセスが1セッションに1個残る。package.json と同じ版が入っていれば node で直接起動する
+CLI="$DIR/node_modules/@playwright/mcp"
+if [ "$(node -p "require('$CLI/package.json').version" 2>/dev/null)" = "$MCP_VERSION" ]; then
+  RUN=(node "$CLI/cli.js")
+else
+  RUN=(npx -y "@playwright/mcp@$MCP_VERSION")
+fi
+
+exec "${RUN[@]}" --cdp-endpoint "http://127.0.0.1:$PORT" \
   --output-dir "$HOME/.playwright-mcp-output/$COMPANY"
