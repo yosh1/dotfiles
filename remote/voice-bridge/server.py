@@ -15,6 +15,7 @@ GET  /health → ok
 """
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ CLAUDE = os.environ.get("VOICE_CLAUDE", str(Path.home() / ".local/libexec/kaino/
 WORKDIR = os.environ.get("VOICE_WORKDIR", str(Path.home() / "Documents/github"))
 SYNC_TIMEOUT = float(os.environ.get("VOICE_SYNC_TIMEOUT", "45"))
 JOB_TIMEOUT = float(os.environ.get("VOICE_JOB_TIMEOUT", "900"))
+RESULT_GRACE = float(os.environ.get("VOICE_RESULT_GRACE", "20"))
 MAX_CHARS = 2000
 LOG_DIR = Path(os.environ.get("VOICE_LOG_DIR", str(Path.home() / "Library/Logs/kaino/voice")))
 
@@ -37,6 +39,8 @@ SYSTEM = """これは改野が声（Siri のショートカット）で頼んだ
 - どの会社の話かを決め、その会社のディレクトリの CLAUDE.md に従う。決まらなければ改野個人（me）として扱う。
 - 声には本人確認が無い。調べもの・記録・メモ・TODO の追記など、取り消せて社外に出ないことだけを実行する。
 - メール・Slack・LINE の送信、予約・購入・支払い、予定の確定、削除、公開はしない。必要なら下書きまで作り、「下書きを作りました」と言う。
+- 速さを優先する。調べ回らず、いちばん直接の道具（MCP・決まったファイル）で答える。1Password は読まない。
+- コマンドを裏で走らせない（run_in_background を使わない）。答えが出たらすぐ終える。
 - 時間がかかる作業は最後までやってよい。返事には結果の要点だけを書く。"""
 
 _lock = threading.Lock()  # 同時に 1 件だけ動かす
@@ -50,23 +54,53 @@ def _log(line):
 
 
 def _run(text, done):
+    """claude を stream-json で動かし、result が出たら返事を確定する。
+    result のあとも裏のコマンドや hook で claude が終わらないことがある（12/26 に op が止まって 5 分待った）ので、
+    RESULT_GRACE 秒待っても終わらなければプロセスグループごと止める。"""
     env = dict(os.environ, CLAUDE_AUTONOMY_ASK="1")
+    answer, state = "", "失敗"
+    p = None
     try:
-        p = subprocess.run(
+        p = subprocess.Popen(
             [CLAUDE, "-p", text, "--append-system-prompt", SYSTEM,
-             "--permission-mode", "bypassPermissions", "--output-format", "text"],
-            cwd=WORKDIR, env=env, capture_output=True, text=True, timeout=JOB_TIMEOUT,
+             "--permission-mode", "bypassPermissions", "--output-format", "stream-json", "--verbose"],
+            cwd=WORKDIR, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, start_new_session=True,
         )
-        answer = (p.stdout or "").strip() or "返事が空でした。" + ((p.stderr or "").strip()[-200:])
-        state = "完了" if p.returncode == 0 else "失敗"
-    except subprocess.TimeoutExpired:
-        answer, state = "時間切れで止めました。", "失敗"
+        killer = threading.Timer(JOB_TIMEOUT, _killpg, (p,))
+        killer.start()
+        for line in p.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get("type") == "result":
+                answer = str(ev.get("result") or "").strip()
+                state = "失敗" if ev.get("is_error") else "完了"
+                break
+        killer.cancel()
+        if not answer:
+            answer = "時間切れで止めました。" if p.poll() is None else "返事が空でした。"
+        try:
+            p.wait(RESULT_GRACE)
+        except subprocess.TimeoutExpired:
+            _killpg(p)
+            _log("result のあと終わらないので止めた")
     except Exception as e:  # 起動できないなど
         answer, state = "起動できませんでした: %s" % e, "失敗"
+        if p is not None:
+            _killpg(p)
     _last.update(state=state, answer=answer, at=datetime.now().strftime("%H:%M"))
     _log("%s chars=%d" % (state, len(answer)))
     done.set()
     _lock.release()
+
+
+def _killpg(p):
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 class Handler(BaseHTTPRequestHandler):
