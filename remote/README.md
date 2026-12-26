@@ -19,7 +19,7 @@
 | `setup-host.sh` | 母艦の設定。`--system`（sudo: リモートログイン・sshd 鍵のみ・スリープ無効・停電後起動・mosh をファイアウォール許可）、`--autostart`（ログイン時に `rc-up`）、`--jump`（MacBook Air 用：スリープ完全無効・ふたを閉じても寝ない） |
 | `bin/cc` | `cc pi` で preferred-inc の tmux セッションへ（無ければ作って `claude --remote-control` を起動）。`cc` だけで一覧 |
 | `bin/rc-up` | 会社ごとに `claude remote-control --spawn same-dir --no-create-session-in-dir` を tmux セッション `rc` で常駐（待つだけ。セッションはアプリから開いたときに起動する）。落ちたら15秒後に再起動 |
-| `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。swap が実メモリの 125% を超えたら 1GB 超の playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、swap 実メモリの 50%・ディスク空き 40GB・Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
+| `bin/hostwatch` | 10 分ごとにメモリ・ディスクを測って `~/Library/Logs/kaino/hostwatch.csv` に記録。12 時間使っていない Orca の Claude を閉じ、swap が実メモリの 125% を超えたら 1GB 超の playwright-mcp を止め、ディスク空き 25GB 未満で作り直せるキャッシュを消し、swap 実メモリの 50%・ディスク空き 40GB・Orca 4GB で通知する。`hostwatch report` で止まっている Claude セッションの一覧（下の「母艦が落ちる」） |
 | `bin/sync-keys` | GitHub に登録した公開鍵を Mac mini の authorized_keys に追加（消さない） |
 | `clients/setup-client.sh` | 窓口端末（WSL・Termux・Mac）を1行で設定 |
 | `companies` | 略称とディレクトリの対応（hub, pi, aio, mb, q2a, nco, v4w, pa, me） |
@@ -67,7 +67,9 @@ Remote Control の常駐（`--autostart`）は入れていない。要るとき�
 - 原因（2026-12-25 の計測）: Orca で開いた Claude セッションが 2 日で 31 個たまり、各セッションが MCP（playwright・firecrawl・grafana・context7…）を起動して node が 361 個。長く動いた playwright-mcp は 1 個 0.7〜1.9GB に膨らみ、45 個で計 14.9GB。swap 33/34GB（97%）で、落ちる直前だった。OrbStack（twenty-app-dev など）も 5.5GB。
 - swap は「使用量 ÷ 実メモリ」で見る。macOS は swap の総量を足りなくなるたびに増やすので、総量に対する割合では判定にならない（Air で 2GB 中 1.3GB が 64% と出て誤報した）。
 - 自動でやる（取り消せる）: swap が実メモリの 125%（16GB 機で 20GB）を超えたら 1GB 超の playwright-mcp を止める（Chrome とセッションは残る。そのセッションで再びブラウザを使うときは `/mcp` で再接続）。ディスク空き 25GB 未満で DerivedData・npm の `_cacache`・`brew cleanup`。
-- 人が決める（通知と `hostwatch report` に出すだけ）: 長く止まっている Claude セッションを閉じるか、Orca の再起動、OrbStack のコンテナ。セッションを閉じても `claude --resume` で戻れる。
+- 自動で閉じる（2026-12-26 改野承認）: Orca のターミナルで開いた Claude のうち、最後の入力・応答から 12 時間たったもの。会話は残り、`hostwatch.log` に書いた `claude --resume <id>` で戻れる。応答中・裏でコマンドが動いている・状態が読めないもの、`cc`（tmux）、Remote Control、Orca のボットは閉じない。入力途中で送っていない文と、そのセッション内だけの定期実行（CronCreate）は消える。
+- 停止時間は `~/.claude/sessions/<pid>.json`（Claude Code が書く状態。非公開の形式）で見る。以前の「CPU 時間が増えていない」は、待機中も少しずつ増えるためほぼ検出できなかった。Claude Code の更新で形式が変わると何も閉じなくなる（誤って閉じる側には倒れない）。
+- 人が決める（通知と `hostwatch report` に出すだけ）: Orca の再起動、OrbStack のコンテナ。
 - 通知は Mac mini の画面（terminal-notifier）だけ。出先からは `ssh mini hostwatch report` で見る。
 - 使っていない分を起動しない（2026-12-26）: `rc-up` が会社ごとに先に作っていた未使用の9セッションが計約5GB（1つに MCP など約15プロセス）を占め、空の会社別 Chrome 6個も立ち上げていた。`--no-create-session-in-dir` で待受だけにした（9社で約0.4GB）。あわせて Playwright MCP を npx なしの node 直接起動、context7 を HTTP 版（`https://mcp.context7.com/mcp`。設定は各端末の `~/.claude.json`）に変えた。swap は 7.9GB → 5.5GB。
 - `rc-up` を止めてすぐ上げ直すと「already served by a terminal」が数分出る。サーバー側の古い登録が切れると自動で復帰するので待つ。
