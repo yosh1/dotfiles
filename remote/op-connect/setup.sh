@@ -23,7 +23,7 @@ for (const [co, p] of Object.entries(PROFILES)) if (p.vaults.length) console.log
 # サーバーに許す金庫 = me の金庫（全社の金庫を含む上位集合。Private は Connect の仕様で許せない）
 IFS=$'\t' read -r -a ALL_VAULTS <<< "$(grep '^me'$'\t' <<< "$PLAN" | cut -f2-)"
 
-echo "1/4 Connect サーバー（$SERVER）"
+echo "1/4 Connect サーバー（${SERVER}）"
 if "$OP" connect server get "$SERVER" >/dev/null 2>&1; then
   echo "  既にある。資格情報は作り直さない"
   ssh "$MINI" 'test -s ~/op-connect/1password-credentials.json' || { echo "  Mac mini に資格情報が無い。1Password でサーバーを消してからやり直す" >&2; exit 1; }
@@ -60,7 +60,7 @@ mkdir -p ~/.config/kaino
 echo "http://$MINI_HOST:$TS_PORT" > ~/.config/kaino/op-connect-host
 ssh "$MINI" 'mkdir -p ~/.config/kaino && echo http://127.0.0.1:18080 > ~/.config/kaino/op-connect-host'
 H="$(cat ~/.config/kaino/op-connect-host)"
-curl -fsS -m 5 "$H/heartbeat" >/dev/null && echo "  heartbeat ok（$H）"
+curl -fsS -m 5 "$H/heartbeat" >/dev/null && echo "  heartbeat ok（${H}）"
 TOK="$(security find-generic-password -a "$USER" -s op-connect-claude-me -w)"
 n="$(curl -fsS -m 10 -H "Authorization: Bearer $TOK" "$H/v1/vaults" | python3 -c 'import sys,json;print(len(json.load(sys.stdin)))')"
 unset TOK
