@@ -40,7 +40,7 @@ BASH_DENY = [
      "git clean -f は untracked を消す（段階 0）"),
     (r"\bgit\b[^;&|\n]*\bstash\b\s+clear\b", "git stash clear（段階 0）"),
     (r"\bgit\b[^;&|\n]*\b(?:filter-branch|filter-repo)\b", "履歴改変（段階 0）"),
-    (r"\bgh\b\s+repo\s+(?:delete|archive|transfer)\b", "リポジトリの削除・archive・移管（段階 0）"),
+    (r"\bgh\b\s+repo\s+(?:delete|transfer)\b", "リポジトリの削除・移管（段階 0）"),
     (r"\bgh\b\s+repo\s+edit\b[^;&|\n]*--visibility", "公開範囲の変更（段階 0）"),
     (r"\bgh\b[^;&|\n]*--delete-branch\b",
      "--delete-branch は退避した untracked ファイルを消すことがある。ブランチ削除は別にやる"),
