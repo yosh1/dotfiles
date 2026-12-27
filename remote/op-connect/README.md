@@ -45,7 +45,8 @@ MINI=<user@mac-mini> remote/op-connect/setup.sh
 - 会社ごとのトークンで見える金庫の数：me 16・preferred-inc 6・aiosoken 1・macbee 1・q2a 2・newcreator-org 2（profiles.mjs と一致）
 - サービスアカウントの上限を使い切った状態で、`op read`・`op item get --format json` が Connect 経由で読めた
 - op-login の読み取り部分：me のログイン項目 1,343 件の一覧（初回 9〜12 秒、以後 24 時間キャッシュ）・ID とパスワード欄・6 桁のワンタイムコード
-- **未検証**：ブラウザのログイン画面に実際に入れるところまでの通し試験。Connect を止めたときにサービスアカウントへ戻る op-login の経路（上限が戻ってから確かめる）
+- 通し試験：MacBook の me の Chrome で login.ngrok.com を開き、`op-login` が Connect 経由で候補 1 件を選び、メールとパスワードの欄に入れた（送信はせず、確かめたあと欄を消した）。Mac mini では tmux の中で読み取り部分を確認（0.6 秒）
+- **未検証**：Connect を止めたときにサービスアカウントへ戻る op-login の経路（上限が戻ってから確かめる）
 
 ## 注意
 
