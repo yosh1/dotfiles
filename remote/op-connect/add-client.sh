@@ -1,7 +1,7 @@
 #!/bin/bash
 # Connect を使う端末を足す。トークンが入っている Mac（setup.sh を回した端末）で実行する。
 #   remote/op-connect/add-client.sh <ssh 先>      例: remote/op-connect/add-client.sh yoshis-macbook-air-m3
-# - 相手の dotfiles は op-agent と op-connect のフォルダだけを origin/main にそろえる（ほかの未コミットの変更を巻き込まない）。
+# - 相手の dotfiles は op-agent と op-connect のフォルダだけを 既定のブランチ（origin/HEAD）にそろえる（ほかの未コミットの変更を巻き込まない）。
 # - 会社ごとの読み取り専用トークンを、手元のキーチェーンから相手のキーチェーンへ移す（画面・引数に出さない）。
 # - 接続先（tailnet の Mac mini）を ~/.config/kaino/op-connect-host に書き、相手の上で heartbeat と金庫の数を確かめる。
 set -euo pipefail
@@ -11,7 +11,7 @@ HOST_URL="http://${MINI_HOST}:8770"
 COS=(me preferred-inc aiosoken macbee q2a newcreator-org)
 
 echo "1/4 dotfiles の op-agent・op-connect を最新に"
-ssh "$DEST" 'cd ~/Documents/github/dotfiles && git fetch -q origin && git checkout origin/main -- claude/op-agent remote/op-connect && (cd claude/op-agent && { [ -d node_modules ] || PATH=/opt/homebrew/bin:$PATH npm ci --no-audit --no-fund >/dev/null; }) && readlink ~/.local/bin/op'
+ssh "$DEST" 'cd ~/Documents/github/dotfiles && git fetch -q origin && git checkout origin/HEAD -- claude/op-agent remote/op-connect && (cd claude/op-agent && { [ -d node_modules ] || PATH=/opt/homebrew/bin:$PATH npm ci --no-audit --no-fund >/dev/null; }) && readlink ~/.local/bin/op'
 
 echo "2/4 Connect に届くか"
 ssh "$DEST" "curl -fsS -m 5 '$HOST_URL/heartbeat' >/dev/null && echo '  heartbeat ok'"
