@@ -1,6 +1,6 @@
-"""iPhone のショートカット「クロード」「クロードの結果」を作る。
+"""iPhone のショートカット「クロード」「クロードの結果」「Claude に渡す」（共有シート・2026-12-27）を作る。
   python3 make-shortcuts.py http://<mini>:8765
-  for n in クロード クロードの結果; do shortcuts sign --mode anyone --input "$n.unsigned.shortcut" --output "$n.shortcut"; done
+  for n in クロード クロードの結果 "Claude に渡す"; do shortcuts sign --mode anyone --input "$n.unsigned.shortcut" --output "$n.shortcut"; done
 署名した .shortcut を iCloud Drive に置き、iPhone のファイル App から開いて追加する（2026-12-26。実機での取り込みは未検証）。"""
 import plistlib, uuid
 import sys
@@ -29,5 +29,26 @@ last = wf([
   {"WFWorkflowActionIdentifier": "is.workflow.actions.downloadurl", "WFWorkflowActionParameters": {"UUID": u3, "WFURL": BASE + "/last"}},
   {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {"WFText": tok(u3, "Contents of URL")}},
 ])
-for name, d in (("クロード", ask), ("クロードの結果", last)):
+# 共有シート：渡されたもの（写真・PDF・ファイル・URL・文字）を 1 件ずつ POST /drop に本文として送り、最後の返事を通知に出す
+def var(name): return {"Value": {"Type": "Variable", "VariableName": name}, "WFSerializationType": "WFTextTokenAttachment"}
+g, u4, u5 = str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper()
+share = wf([
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.repeat.each", "WFWorkflowActionParameters": {
+     "GroupingIdentifier": g, "WFControlFlowMode": 0,
+     "WFInput": {"Value": {"Type": "ExtensionInput"}, "WFSerializationType": "WFTextTokenAttachment"}}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.downloadurl", "WFWorkflowActionParameters": {
+     "UUID": u4, "WFURL": BASE + "/drop", "WFHTTPMethod": "POST", "WFHTTPBodyType": "File",
+     "WFRequestVariable": var("Repeat Item")}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.repeat.each", "WFWorkflowActionParameters": {
+     "GroupingIdentifier": g, "WFControlFlowMode": 2, "UUID": u5}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.notification", "WFWorkflowActionParameters": {
+     "WFNotificationActionTitle": "Claude", "WFNotificationActionBody": tok(u4, "Contents of URL")}},
+])
+share["WFWorkflowTypes"] = ["ActionExtension"]
+share["WFWorkflowHasShortcutInputVariables"] = True
+share["WFWorkflowInputContentItemClasses"] = [
+  "WFImageContentItem", "WFPDFContentItem", "WFGenericFileContentItem", "WFURLContentItem",
+  "WFStringContentItem", "WFRichTextContentItem", "WFSafariWebPageContentItem"]
+share["WFWorkflowIcon"] = {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59446}
+for name, d in (("クロード", ask), ("クロードの結果", last), ("Claude に渡す", share)):
     with open(name + ".unsigned.shortcut", "wb") as f: plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)

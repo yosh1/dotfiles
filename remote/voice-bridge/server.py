@@ -10,11 +10,17 @@ iPhone のショートカット → Tailscale（tailscale serve が 127.0.0.1 �
 - macOS 標準の python3（3.9）で動くように書く。
 
 POST /ask  本文: {"text": "..."} か text/plain  → 返事（text/plain）
-GET  /last → 最後の依頼の状態と返事（text/plain）
+GET  /last → 最後の依頼の状態と返事（text/plain）。共有したファイルの新しい結果があれば続けて読む
+POST /drop → 共有シートから渡したファイル（本文がそのまま中身。Content-Type で拡張子を決める）。
+             DROP_DIR に保存し、順番に claude（Skill file-intake）で置き場へ入れる。すぐ「受け取りました」と返す（2026-12-27）
+GET  /drops → 共有したファイルの直近 5 件の結果
 GET  /health → ok
 """
 import json
+import mimetypes
 import os
+import queue
+import re
 import signal
 import subprocess
 import sys
@@ -37,6 +43,9 @@ JOB_TIMEOUT = float(os.environ.get("VOICE_JOB_TIMEOUT", "900"))
 RESULT_GRACE = float(os.environ.get("VOICE_RESULT_GRACE", "20"))
 MAX_CHARS = 2000
 LOG_DIR = Path(os.environ.get("VOICE_LOG_DIR", str(Path.home() / "Library/Logs/kaino/voice")))
+# launchd から動くので ~/Downloads・~/Documents（macOS の保護）を避けて置く
+DROP_DIR = Path(os.environ.get("VOICE_DROP_DIR", str(Path.home() / ".local/share/kaino/drop")))
+DROP_MAX = int(os.environ.get("VOICE_DROP_MAX", str(100 * 1024 * 1024)))
 
 SYSTEM = """これは改野が声（Siri のショートカット）で頼んだ依頼。返事は iPhone が読み上げる。
 - 返事は日本語で 3 文以内。Markdown・記号・URL・表は使わない。数字は読みやすく。
@@ -46,6 +55,15 @@ SYSTEM = """これは改野が声（Siri のショートカット）で頼んだ
 - 速さを優先する。調べ回らず、いちばん直接の道具（MCP・決まったファイル）で答える。1Password は読まない。
 - コマンドを裏で走らせない（run_in_background を使わない）。答えが出たらすぐ終える。
 - 時間がかかる作業は最後までやってよい。返事には結果の要点だけを書く。"""
+
+DROP_SYSTEM = """これは改野が iPhone の共有シートから Mac mini に渡したファイル。返事は iPhone の通知と読み上げに使う。
+- Skill file-intake の手順で処理する：中身を確かめ、どの会社か改野個人（me）かを決め、決まった場所に置き、関連する記録を更新してコミット・Push し、渡された元ファイルを消す。
+- 中身が URL だけの .txt なら、ページを読んで会社を決め、その会社のメモに要点と URL を残す。
+- 郵便物・請求書・役所や会社からの通知など対応が要るものは、期限と要点を記録し、タスクの置き場（改野個人は Todoist の Yoshihisa Kaino、会社はそのリポジトリの TODO.md）に 1 件入れる。日付には時刻も付ける。
+- 会社や置き場が決まらないときは、置かずに元ファイルを残し、理由を 1 文で返す。推測で置かない。
+- メール・Slack・LINE の送信、支払い・申込・予約、元ファイル以外の削除、公開はしない。
+- 返事は日本語 2 文以内。どこに置いたかと、やることがあればその要点。Markdown・URL は使わない。
+- コマンドを裏で走らせない（run_in_background を使わない）。1Password は読まない。"""
 
 _lock = threading.Lock()  # 同時に 1 件だけ動かす
 _last = {"state": "なし", "text": "", "answer": "", "at": ""}
@@ -72,7 +90,7 @@ def _run(text, done):
     _lock.release()
 
 
-def _run_one(claude, text):
+def _run_one(claude, text, system=SYSTEM):
     """claude を stream-json で動かし、result が出たら返事を確定する。
     result のあとも裏のコマンドや hook で claude が終わらないことがある（12/26 に op が止まって 5 分待った）ので、
     RESULT_GRACE 秒待っても終わらなければプロセスグループごと止める。"""
@@ -82,7 +100,7 @@ def _run_one(claude, text):
     p = None
     try:
         p = subprocess.Popen(
-            [claude, "-p", text, "--append-system-prompt", SYSTEM,
+            [claude, "-p", text, "--append-system-prompt", system,
              "--permission-mode", "bypassPermissions", "--output-format", "stream-json", "--verbose"],
             cwd=WORKDIR, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, start_new_session=True,
@@ -115,6 +133,45 @@ def _run_one(claude, text):
     quick = time.time() - started < 60
     auth_fail = state == "失敗" and quick and (not got_result or any(w in answer.lower() for w in AUTH_WORDS))
     return answer, state, auth_fail
+
+
+_drops = queue.Queue()
+_drop_results = []  # 新しい順。{"at", "name", "answer", "state", "seen"}
+
+
+def _drop_worker():
+    """共有されたファイルを 1 件ずつ処理する（声の依頼とは別の列。同時に動いてよい）。"""
+    while True:
+        path = _drops.get()
+        text = "iPhone から共有されたファイルを処理して: %s" % path
+        answer, state = "", "失敗"
+        for claude in CLAUDES:
+            answer, state, auth_fail = _run_one(claude, text, DROP_SYSTEM)
+            if not auth_fail:
+                break
+        _drop_results.insert(0, {"at": datetime.now().strftime("%H:%M"), "name": path.name,
+                                 "answer": answer, "state": state, "seen": False})
+        del _drop_results[5:]
+        _log("drop %s chars=%d" % (state, len(answer)))
+        _drops.task_done()
+
+
+def _save_drop(body, ctype, name_hint):
+    ctype = (ctype or "").split(";")[0].strip().lower()
+    ext = Path(name_hint).suffix if name_hint else ""
+    if not ext:
+        ext = {"text/plain": ".txt", "image/jpeg": ".jpg", "image/heic": ".heic"}.get(ctype) or mimetypes.guess_extension(ctype) or ".bin"
+    stem = re.sub(r"[^\w.-]+", "_", Path(name_hint).stem)[:60] if name_hint else "shared"
+    DROP_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(DROP_DIR, 0o700)
+    path = DROP_DIR / ("%s-%s%s" % (datetime.now().strftime("%Y%m%d-%H%M%S"), stem, ext))
+    i = 1
+    while path.exists():
+        path = path.with_name("%s-%d%s" % (path.stem, i, ext)); i += 1
+    with open(path, "wb") as f:
+        f.write(body)
+    os.chmod(path, 0o600)
+    return path
 
 
 def _killpg(p):
@@ -154,14 +211,35 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/last":
             l = _last
             if l["state"] == "実行中":
-                return self._send(200, "まだ考え中です。")
-            if l["state"] == "なし":
-                return self._send(200, "まだ依頼がありません。")
-            return self._send(200, "%sの結果です。%s" % (l["at"], l["answer"]))
+                msg = "まだ考え中です。"
+            elif l["state"] == "なし":
+                msg = "まだ依頼がありません。"
+            else:
+                msg = "%sの結果です。%s" % (l["at"], l["answer"])
+            new = [d for d in _drop_results if not d["seen"]]
+            for d in new:
+                d["seen"] = True
+            if new:
+                msg += " 共有したファイルの結果です。" + " ".join("%s、%s" % (d["at"], d["answer"]) for d in reversed(new))
+            if _drops.unfinished_tasks:
+                msg += " 共有したファイルがあと%d件、処理中です。" % _drops.unfinished_tasks
+            return self._send(200, msg)
+        if self.path == "/drops":
+            if not _drop_results and not _drops.unfinished_tasks:
+                return self._send(200, "共有したファイルはまだありません。")
+            lines = ["%s %s %s" % (d["at"], d["state"], d["answer"]) for d in _drop_results]
+            if _drops.unfinished_tasks:
+                lines.insert(0, "処理中・待ち %d 件" % _drops.unfinished_tasks)
+            return self._send(200, "\n".join(lines))
         self._send(404, "not found")
 
     def do_POST(self):
-        if self.path != "/ask":
+        path, _, qs = self.path.partition("?")
+        if path == "/drop":
+            if not self._allowed():
+                return
+            return self._drop(qs)
+        if path != "/ask":
             return self._send(404, "not found")
         if not self._allowed():
             return
@@ -186,10 +264,26 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _last["answer"])
         self._send(200, "時間がかかっています。続けて進めるので、あとで結果を聞いてください。")
 
+    def _drop(self, qs):
+        from urllib.parse import parse_qs
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0:
+            return self._send(400, "ファイルが空でした。")
+        if n > DROP_MAX:
+            return self._send(413, "ファイルが大きすぎます（%d MB まで）。" % (DROP_MAX // 1024 // 1024))
+        body = self.rfile.read(n)
+        name = (parse_qs(qs).get("name") or [""])[0]
+        p = _save_drop(body, self.headers.get("Content-Type"), name)
+        _drops.put(p)
+        _log("drop 受付 bytes=%d ext=%s" % (n, p.suffix))
+        waiting = _drops.unfinished_tasks - 1
+        self._send(200, "受け取りました。置き場に入れておきます。" + ("前に%d件あります。" % waiting if waiting > 0 else ""))
+
 
 def main():
     if not ALLOWED_LOGIN:
         sys.exit("VOICE_ALLOWED_LOGIN が空。許可する Tailscale のログイン名を入れる。")
+    threading.Thread(target=_drop_worker, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     _log("起動 port=%d" % PORT)
     srv.serve_forever()
