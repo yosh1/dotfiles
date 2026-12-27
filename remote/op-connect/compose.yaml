@@ -1,0 +1,20 @@
+# 1Password Connect on the Mac mini (OrbStack). setup.sh が置く。手で上げるなら: docker compose up -d（~/op-connect で）
+# 資格情報 1password-credentials.json は ~/op-connect に置く（リポには入れない）。
+# API は 127.0.0.1:18080 だけで受け、tailnet へは tailscale serve（:8770）で出す。
+services:
+  connect-api:
+    image: 1password/connect-api:1.8.5
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - ./1password-credentials.json:/home/opuser/.op/1password-credentials.json:ro
+      - data:/home/opuser/.op/data
+    restart: unless-stopped
+  connect-sync:
+    image: 1password/connect-sync:1.8.5
+    volumes:
+      - ./1password-credentials.json:/home/opuser/.op/1password-credentials.json:ro
+      - data:/home/opuser/.op/data
+    restart: unless-stopped
+volumes:
+  data:

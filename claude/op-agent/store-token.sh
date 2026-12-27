@@ -5,7 +5,7 @@
 # GUI のログインで動いている tmux（Remote Control の rc セッション）の中で書く。
 set -euo pipefail
 CO="${1:?company}"
-SERVICE="op-sa-claude-$CO"
+SERVICE="${OP_STORE_PREFIX:-op-sa-claude}-$CO"
 export PATH="/opt/homebrew/bin:$PATH"
 
 IFS= read -r TOKEN

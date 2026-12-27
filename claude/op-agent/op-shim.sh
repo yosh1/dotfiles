@@ -80,6 +80,33 @@ for a in "$@"; do
   esac
   ARGS+=("$a")
 done
+# --- 1Password Connect（2026-12-27） ----------------------------------------------
+# Mac mini の Connect（remote/op-connect）が生きていれば、Connect が受け付ける読み取り
+# （read・inject・run・item get --format json）はそちらへ回す。Connect はキャッシュするので回数の上限にかからない。
+# Connect が受け付けないもの（item list・vault list・--otp・document）と、Connect が落ちているときはサービスアカウントへ。
+CHOST="$(cat "$HOME/.config/kaino/op-connect-host" 2>/dev/null)"
+if [ -n "$CHOST" ] && [ -z "${OP_AGENT_NO_CONNECT:-}" ]; then
+  use=0
+  case "${ARGS[0]:-}" in
+    read|inject|run) use=1 ;;
+    item)
+      if [ "${ARGS[1]:-}" = get ]; then
+        fmt=""; otp=0; p=""
+        for a in "${ARGS[@]}"; do
+          case "$a" in --format=*) fmt="${a#--format=}" ;; --otp) otp=1 ;; esac
+          [ "$p" = "--format" ] && fmt="$a"; p="$a"
+        done
+        [ "$fmt" = json ] && [ $otp = 0 ] && use=1
+      fi ;;
+  esac
+  if [ $use = 1 ]; then
+    CTOKEN="$(security find-generic-password -a "$USER" -s "op-connect-claude-${CO:-me}" -w 2>/dev/null)"
+    if [ -n "$CTOKEN" ] && curl -fsS -m 2 "$CHOST/heartbeat" >/dev/null 2>&1; then
+      OP_CONNECT_HOST="$CHOST" OP_CONNECT_TOKEN="$CTOKEN" exec "$REAL" "${ARGS[@]}"
+    fi
+  fi
+fi
+
 op_budget_check
 op_budget_log read
 OP_SERVICE_ACCOUNT_TOKEN="$TOKEN" exec "$REAL" "${ARGS[@]}"
