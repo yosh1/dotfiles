@@ -1,6 +1,6 @@
 # voice-bridge：声（Siri ショートカット）から Mac mini の Claude に頼む
 
-iPhone・Apple Watch・AirPods の「Hey Siri, クロード」→ 口述 → Tailscale → Mac mini の `claude -p` → 返事を読み上げ。
+iPhone・Apple Watch・AirPods の「Hey Siri, 相棒」→ 口述 → Tailscale → Mac mini の `claude -p` → 返事を読み上げ。
 家の外でも同じように使える。マイク端末（ESP32-S3）を買う前に、声で頼む使い方が定着するかを確かめるための入口（2026-12-26）。
 
 ```
@@ -30,19 +30,19 @@ remote/voice-bridge/install.sh --remove   # 外す（launchd と tailscale serve
 
 ## iPhone のショートカット
 
-**楽な方法**：`make-shortcuts.py` で作って `shortcuts sign` した `.shortcut` を iCloud Drive の `Claude/` に置いてある（12/26）。iPhone のファイル App → iCloud Drive → Claude で 2 つをタップし「ショートカットを追加」。実機での取り込みは未検証で、だめなら下の手順で手で作る。
+**楽な方法**：`make-shortcuts.py` で作って `shortcuts sign` した `.shortcut` を iCloud Drive の `Claude/` に置いてある（12/26）。iPhone のファイル App → iCloud Drive → Claude で 2 つをタップし「ショートカットを追加」。12/27 に実機で取り込めることと「相棒の結果」が通ることを確かめた（iPhone の Tailscale が切れていると「hostname could not be found」になる）。
 
 **手で作る場合**
 
 前提：iPhone の Tailscale がつながっていること（Tailscale アプリの設定で「VPN On Demand」をオンにしておくと切れにくい）。
 URL の `<mini>` は Mac mini の MagicDNS 名（`tailscale serve status` に出る。実際の値は `me/docs/human-only-ops-elimination-2026-12.md`）。
 
-**1. 「クロード」**（Siri で「クロード」と言うと起動）
+**1. 「相棒」**（Siri で「相棒」と言うと起動。12/27 に「クロード」から改名：「クロード」だと Siri が Claude アプリや Web 検索に回してしまった）
 1. 「テキストを音声入力」：言語＝日本語、聞き取りを停止＝一時停止後
 2. 「URL の内容を取得」：URL＝`http://<mini>:8765/ask`、方法＝POST、本文を要求＝JSON、フィールド `text`（テキスト）＝「音声入力されたテキスト」
 3. 「テキストを読み上げる」：入力＝「URL の内容」
 
-**2. 「クロードの結果」**（45 秒で終わらなかった依頼の答えを聞く）
+**2. 「相棒の結果」**（45 秒で終わらなかった依頼の答えを聞く）
 1. 「URL の内容を取得」：URL＝`http://<mini>:8765/last`（GET）
 2. 「テキストを読み上げる」
 
@@ -50,7 +50,7 @@ URL の `<mini>` は Mac mini の MagicDNS 名（`tailscale serve status` に出
 
 - ショートカット「Claude に渡す」は共有シートに出る。写真・PDF・ファイル・URL・文字を 1 件ずつ `POST /drop` に送り、返事（「受け取りました」）を通知に出す。
 - Mac mini は `~/.local/share/kaino/drop/` に保存し（600）、1 件ずつ claude の Skill `file-intake` で会社を決めて置き場に入れ、コミット・Push して元ファイルを消す。対応が要る郵便物・請求書は期限と要点を記録し、タスクの置き場に 1 件入れる。会社や置き場が決まらなければ置かずに残す。
-- 声の依頼とは別の列なので、同時に動く。結果は「クロードの結果」で声の結果に続けて読み上げる（一度読んだものは繰り返さない）。`GET /drops` で直近 5 件。
+- 声の依頼とは別の列なので、同時に動く。結果は「相棒の結果」で声の結果に続けて読み上げる（一度読んだものは繰り返さない）。`GET /drops` で直近 5 件。
 - 送信・支払い・申込・予約・公開はしない（`CLAUDE_AUTONOMY_ASK=1` と追加のシステムプロンプト）。
 - 確かめたこと：偽の claude で 11 項目（受付・待ち件数・既読・拒否・空・上限・/ask）。本番で MacBook から tailnet 越しに試験用テキストを送り、約 10 秒で「置かずに残す」と返った。
 - **未検証**：iPhone での取り込み、写真・PDF・URL を共有したときの本文の形（とくに URL がテキストで届くか）、ファイル名（今は Content-Type から拡張子だけ決め、名前は shared）。
