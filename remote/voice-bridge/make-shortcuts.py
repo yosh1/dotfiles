@@ -1,6 +1,6 @@
-"""iPhone のショートカット「相棒」「相棒の結果」「Claude に渡す」（12/27 に「クロード」から改名。Siri が Claude アプリや検索に取られるため）（共有シート・2026-12-27）を作る。
+"""iPhone のショートカット「ティム」「ティムの結果」「Claude に渡す」（12/27 に「クロード」→「相棒」→「ティム」と改名。「クロード」だと Siri が Claude アプリや検索に回すため。名前は改野が決めた）（共有シート・2026-12-27）を作る。
   python3 make-shortcuts.py http://<mini>:8765
-  for n in 相棒 相棒の結果 "Claude に渡す"; do shortcuts sign --mode anyone --input "$n.unsigned.shortcut" --output "$n.shortcut"; done
+  for n in ティム ティムの結果 "Claude に渡す"; do shortcuts sign --mode anyone --input "$n.unsigned.shortcut" --output "$n.shortcut"; done
 署名した .shortcut を iCloud Drive に置き、iPhone のファイル App から開いて追加する（2026-12-26。実機での取り込みは未検証）。"""
 import plistlib, uuid
 import sys
@@ -52,5 +52,5 @@ share["WFWorkflowInputContentItemClasses"] = [
   "WFImageContentItem", "WFPDFContentItem", "WFGenericFileContentItem", "WFURLContentItem",
   "WFStringContentItem", "WFRichTextContentItem", "WFSafariWebPageContentItem"]
 share["WFWorkflowIcon"] = {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59446}
-for name, d in (("相棒", ask), ("相棒の結果", last), ("Claude に渡す", share)):
+for name, d in (("ティム", ask), ("ティムの結果", last), ("Claude に渡す", share)):
     with open(name + ".unsigned.shortcut", "wb") as f: plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)
