@@ -32,6 +32,18 @@ Claude（MacBook / Mac mini）
 
 `OP_AGENT_NO_CONNECT=1` で Connect を使わない。
 
+## 入っている端末（2026-12-27）
+
+| 端末 | 状態 |
+|---|---|
+| Mac mini | Connect 本体。`127.0.0.1:18080` で読む |
+| MacBook Pro M5 | 入れた。op ラッパー・op-login とも Connect 経由を確認 |
+| MacBook Air M3 | 入れた（`add-client.sh`）。op-login の Connect 経由は確認。**ただし Air の op 本体が起動前に止まる**（`/opt/homebrew/Caskroom/1password-cli/2.43.0/op` の場所でだけ止まり、同じファイルを別の場所に置くと動く。隔離属性を外し、入れ直し、フォルダを作り直しても直らなかった）。再起動で直るか確かめる。直るまで `op read` などは Air では使えない（op-login は op を呼ばないので使える） |
+| WIN11-MSI | 未（12/27 はオフライン。キーチェーンが無いので、入れるなら別の仕組みが要る） |
+| iPhone・iPad・Z Fold8 | 対象外（Claude Code・op を動かさない） |
+
+端末を足すときは、トークンが入っている Mac で `remote/op-connect/add-client.sh <ssh 先>`。相手の dotfiles は op-agent と op-connect のフォルダだけを既定のブランチにそろえ、ほかの未コミットの変更には触らない。
+
 ## 導入・やり直し
 
 ```
