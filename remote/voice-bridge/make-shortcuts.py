@@ -8,6 +8,8 @@ BASE = sys.argv[1].rstrip("/")  # 例: http://<Mac mini の MagicDNS 名>:8765�
 def tok(out_uuid, name):
     return {"Value": {"string": "\ufffc", "attachmentsByRange": {"{0, 1}": {"OutputUUID": out_uuid, "Type": "ActionOutput", "OutputName": name}}},
             "WFSerializationType": "WFTextTokenString"}
+# 端末の言語が英語でも日本語で聞き取り・読み上げる（12/27。英語の声で日本語を読んでいた）
+JA = {"WFSpeakTextLanguage": "ja-JP"}
 def txt(s): return {"Value": {"string": s}, "WFSerializationType": "WFTextTokenString"}
 def wf(actions):
     return {"WFWorkflowActions": actions, "WFWorkflowClientVersion": "2607.0.2", "WFWorkflowMinimumClientVersion": 900,
@@ -17,17 +19,17 @@ def wf(actions):
             "WFWorkflowHasShortcutInputVariables": False, "WFQuickActionSurfaces": []}
 u1, u2 = str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper()
 ask = wf([
-  {"WFWorkflowActionIdentifier": "is.workflow.actions.dictatetext", "WFWorkflowActionParameters": {"UUID": u1}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.dictatetext", "WFWorkflowActionParameters": {"UUID": u1, "WFSpeechLanguage": "ja-JP"}},
   {"WFWorkflowActionIdentifier": "is.workflow.actions.downloadurl", "WFWorkflowActionParameters": {
      "UUID": u2, "WFURL": BASE + "/ask", "WFHTTPMethod": "POST", "WFHTTPBodyType": "JSON",
      "WFJSONValues": {"Value": {"WFDictionaryFieldValueItems": [
         {"WFItemType": 0, "WFKey": txt("text"), "WFValue": tok(u1, "Dictated Text")}]}, "WFSerializationType": "WFDictionaryFieldValue"}}},
-  {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {"WFText": tok(u2, "Contents of URL")}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {**JA, "WFText": tok(u2, "Contents of URL")}},
 ])
 u3 = str(uuid.uuid4()).upper()
 last = wf([
   {"WFWorkflowActionIdentifier": "is.workflow.actions.downloadurl", "WFWorkflowActionParameters": {"UUID": u3, "WFURL": BASE + "/last"}},
-  {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {"WFText": tok(u3, "Contents of URL")}},
+  {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {**JA, "WFText": tok(u3, "Contents of URL")}},
 ])
 # 共有シート：渡されたもの（写真・PDF・ファイル・URL・文字）を 1 件ずつ POST /drop に本文として送り、最後の返事を通知に出す
 def var(name): return {"Value": {"Type": "Variable", "VariableName": name}, "WFSerializationType": "WFTextTokenAttachment"}
