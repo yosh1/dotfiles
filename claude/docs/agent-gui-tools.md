@@ -21,6 +21,13 @@
 - macOS のセキュリティ確認（管理者パスワード・プライバシーの許可など）への入力は、`standard`・`bounded` では cua-driver 自身が拒否する仕様。
 - アクセシビリティと画面収録の許可は、本人がシステム設定で入れる（2026-12-22 時点で未許可。許可後に動作確認する）。
 
+## Orca に登録した別の Claude アカウントで MCP を使う（2026-12-30）
+
+- Orca はアカウントごとに `~/Library/Application Support/orca/claude-profiles/<id>/home` を `CLAUDE_CONFIG_DIR` にする。登録時に `~/.claude.json` の MCP・設定・CLAUDE.md（`@~/.claude/CLAUDE.md`）・skills が引き継がれるので、`op-login`・`playwright`・`multi-mcp` は手作業なしで使える。
+- MCP を足すときは `claude mcp add -s user` で `~/.claude.json` に入れる。Orca の各プロフィールへは追加分が足される作り（アプリのコードで確認。実際の反映は未検証）。すぐ使いたいときは `CLAUDE_CONFIG_DIR=<home> claude mcp add -s user …` を直接打つ。
+- `cua-driver` はこの日に MCP として3アカウントに登録した（`cua-driver mcp`）。つながる先は CLI と同じ常駐デーモンで、**`standard` モード＝確認なしで全アプリを触れる**。上の「常用するときは絞る」は未対応。Chrome・Beeper の操作に使っているので、お試し用 manifest（3アプリだけ）にはそのまま切り替えられない。
+- `claude.ai` のコネクタ（Gmail・Todoist など）はアカウントに付くもので、引き継がれない。
+
 ## 未検証（許可が入ったら確かめる）
 
 - bounded で、manifest に無いアプリ（Slack など）が `bounded_resource_outside_manifest` で拒否されるか。
