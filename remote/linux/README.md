@@ -12,6 +12,7 @@ Windows 11（`win11-msi`）だった GPU 機（MSI Thin GF63・RTX 4060 Laptop 8
 1. Mac で ISO を作る：
    `WIFI_SSID=<自宅の SSID> WIFI_REF='op://Claude Agent/<Wi-Fi の項目>/password' remote/linux/build-iso.sh`
    - Ubuntu の ISO を落とし、公式の SHA256 で確かめてから、`autoinstall.yaml`・初回起動の処理・GRUB の `autoinstall` を詰め直す。
+   - 自宅にいないとき（テザリング）は 3GB を落とさない。Mac mini で作る：`{ op read <PW>; op read <Wi-Fi>; } | ssh mini 'cd ~/Documents/github/dotfiles/remote/linux && PATH=/opt/homebrew/bin:$PATH STDIN_SECRETS=1 WIFI_SSID=<SSID> ./build-iso.sh'`。Mac mini には ISO（26.04.1・SHA256 確認済み）と xorriso を入れてある（12/31）。
    - ログインのパスワードは 1Password「Linux ログイン（MSI）」（生成済み）を SHA-512 のハッシュにして入れる。ssh は GitHub の `yosh1.keys` の鍵だけ（パスワードでは入れない）。
 2. USB（8GB 以上）を Mac に差して `remote/linux/write-usb.sh` で一覧 → `write-usb.sh diskN`。管理者パスワードの画面が出るので本人が入れる。
 3. USB を MSI に差し、電源を入れてすぐ **F11** を連打 → USB を選ぶ。**確認なしで内蔵ディスクを消して入る**。終わると自動で再起動する。
@@ -35,4 +36,5 @@ Mac から使うコマンド（`msi-llm`・`msi-transcribe`）は Windows と Li
 - **sudo にパスワードを付けない**：エージェントの作業機なので、Claude が ssh から管理できるように。入口は ssh 鍵（家の LAN・tailnet から）だけ。
 - ファイアウォール（ufw）：ssh は `192.168.0.0/16` と tailnet、Ollama（11434）と mosh は tailnet だけ。
 - **この USB は MSI 以外に差して起動しない**（確認なしでディスクを消す）。使い終わったら USB を消すか、別の用途で上書きする。
+- 確認したこと（12/31）：雛形を埋めた設定が subiquity の公式スキーマに通る。Mac mini で仮の Wi-Fi で ISO を作り、`/autoinstall.yaml`（ホスト名・ユーザー・SHA-512 ハッシュ・鍵3本）・GRUB の `autoinstall`・`/kaino` の3ファイル・BIOS と UEFI の起動情報が入ることを確かめた（試しの ISO は消した）。
 - 未検証（2026-12-31 時点）：実機への導入そのもの。NVIDIA ドライバーが 26.04 で 4060 Laptop を認識するか、Wi-Fi のチップがインストーラーで使えるか。つまずいたら有線でつなぐ。
