@@ -41,6 +41,7 @@ KEYS=$(curl -fsS "$KEYS_URL"); [ -n "$KEYS" ] || { echo "公開鍵が取れま�
 # 別の Mac で作るときは、値を標準入力で渡せる：{ op read PW; op read WIFI; } | ssh mini 'STDIN_SECRETS=1 ... build-iso.sh'
 if [ -n "${STDIN_SECRETS:-}" ]; then IFS= read -r PW_PLAIN; IFS= read -r WIFI_PSK; else
   PW_PLAIN=$(op read "$PW_REF"); WIFI_PSK=$(op read "$WIFI_REF"); fi
+[ -n "$PW_PLAIN" ] && [ ${#WIFI_PSK} -ge 8 ] || { echo "パスワードか Wi-Fi のパスワードが空・短すぎます（1Password から読めていない）"; exit 1; }
 PWHASH=$(printf '%s' "$PW_PLAIN" | tr -d '\n' | openssl passwd -6 -stdin); unset PW_PLAIN
 WIFI_PSK=$(printf '%s' "$WIFI_PSK" | tr -d '\n')
 export KEYS PWHASH WIFI_PSK WIFI_SSID HOSTNAME_ USERNAME_
