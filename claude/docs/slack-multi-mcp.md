@@ -33,3 +33,4 @@
 - 2026-12-22: macbee に二木さん（D0CPYH278RH・12/18 に足したはずが設定に無かった）・永井さん（D0CD0D0CCB0）・杉さん（D0BF99G9Z38）との DM を足した（改野「どんどん」。12/21 セキュリティ打合せのあとの連絡）。DM の ID は `conversations.open` で取った。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-27: preferred に `#ext_mirabo`（C0AAC316DE0）を足した（改野「許可して」。澤村さんへ火曜3名の授業時間の確認）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。
 - 2026-12-30: aiosoken に `#marketing`（C09K8LP89K8）を足した（改野「投稿もして」。鈴木さんへの microCMS の API キー作り直しの依頼）。今回も `dist/src/index.js` を stdio で1回起動して呼んだ。投稿は齊藤さんが削除し、今後は #_founder でやり取りするので、同じ日に許可から外した。
+- 2026-12-31: preferred に `#all_announcement`（C0481AANPLZ・全員参加）を足した（改野「おけ！」。全員への年末の挨拶・@here）。今回は改野に `/mcp` 再接続を頼んでしまった。次からは上の例のとおり `dist/src/index.js` を stdio で1回起動して呼び、改野の手を借りない。
