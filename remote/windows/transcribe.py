@@ -1,6 +1,7 @@
-"""GPU transcription on Windows11 MSI Gaming (RTX 4060 Laptop 8GB).
+"""GPU transcription on the MSI GPU box (RTX 4060 Laptop 8GB). Windows and Linux.
 
 usage: C:\\ai\\whisper\\Scripts\\python.exe C:\\ai\\whisper\\transcribe.py <audio> [--model large-v3-turbo] [--out out.txt]
+       ~/ai/whisper/bin/python ~/ai/whisper/transcribe.py <audio> ...   (Linux)
 Writes plain text with [mm:ss] timestamps to --out (default: <audio>.txt) and prints timing to stderr.
 """
 import argparse
@@ -9,13 +10,23 @@ import site
 import sys
 import time
 
-# cuBLAS / cuDNN come from the nvidia-* pip wheels; make their DLLs loadable.
+# cuBLAS / cuDNN come from the nvidia-* pip wheels; make their libraries loadable.
+# Windows: add the DLL folders. Linux: the loader reads LD_LIBRARY_PATH only at start, so re-exec once.
+_libdirs = []
 for sp in site.getsitepackages():
-    for sub in ("nvidia/cublas/bin", "nvidia/cudnn/bin"):
-        d = os.path.join(sp, *sub.split("/"))
-        if os.path.isdir(d):
-            os.add_dll_directory(d)
-            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+    for sub in ("nvidia/cublas", "nvidia/cudnn"):
+        for leaf in ("bin", "lib"):
+            d = os.path.join(sp, *sub.split("/"), leaf)
+            if os.path.isdir(d):
+                _libdirs.append(d)
+if os.name == "nt":
+    for d in _libdirs:
+        os.add_dll_directory(d)
+        os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+elif _libdirs and not os.environ.get("_KAINO_LD_SET"):
+    os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(_libdirs + [os.environ.get("LD_LIBRARY_PATH", "")]).rstrip(os.pathsep)
+    os.environ["_KAINO_LD_SET"] = "1"
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 
 import glob  # noqa: E402
 import shutil  # noqa: E402

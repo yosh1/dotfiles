@@ -1,0 +1,51 @@
+#cloud-config
+# Ubuntu Server の自動インストール設定（雛形）。build-iso.sh が @...@ を埋めて ISO の /autoinstall.yaml に入れる。
+# 埋めた後のファイルには Wi-Fi のパスワードとログインのハッシュが入るので、リポジトリには置かない。
+# ⚠️ この ISO で起動すると、確認なしにいちばん大きいディスクを消して入れる。MSI 機以外に差して起動しない。
+autoinstall:
+  version: 1
+  interactive-sections: []
+  locale: ja_JP.UTF-8
+  timezone: Asia/Tokyo
+  keyboard: {layout: jp}
+  refresh-installer: {update: false}
+  source: {id: ubuntu-server-minimal}
+  network:
+    version: 2
+    ethernets:
+      lan:
+        match: {name: "en*"}
+        dhcp4: true
+        optional: true
+        wakeonlan: true
+    wifis:
+      wifi:
+        match: {name: "wl*"}
+        dhcp4: true
+        optional: true
+        access-points:
+          "@WIFI_SSID@": {password: "@WIFI_PSK@"}
+  storage:
+    layout: {name: direct}
+  identity:
+    hostname: @HOSTNAME@
+    username: @USERNAME@
+    realname: Kaino
+    password: "@PWHASH@"
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+@SSH_KEYS@
+  packages: [curl, git, tmux, mosh, jq, ffmpeg, avahi-daemon, ufw, ubuntu-drivers-common, wpasupplicant]
+  updates: security
+  shutdown: reboot
+  late-commands:
+    # 初回起動の処理（NVIDIA・Tailscale・Ollama・Whisper）を置いて、ネットにつながったら 1 回だけ流す
+    - cp -r /cdrom/kaino /target/opt/kaino
+    - chmod +x /target/opt/kaino/firstboot.sh
+    - cp /target/opt/kaino/kaino-firstboot.service /target/etc/systemd/system/
+    - curtin in-target -- systemctl enable kaino-firstboot.service
+    - "sed -i 's/^#\\?HandleLidSwitch.*/HandleLidSwitch=ignore/; s/^#\\?HandleLidSwitchExternalPower.*/HandleLidSwitchExternalPower=ignore/' /target/etc/systemd/logind.conf"
+    - curtin in-target -- systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+    - "echo '@USERNAME@ ALL=(ALL) NOPASSWD: ALL' > /target/etc/sudoers.d/90-kaino && chmod 440 /target/etc/sudoers.d/90-kaino"

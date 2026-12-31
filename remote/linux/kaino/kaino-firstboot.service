@@ -1,0 +1,13 @@
+[Unit]
+Description=Kaino first-boot setup (NVIDIA, Tailscale, Ollama, Whisper)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/kaino-firstboot.done
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kaino/firstboot.sh
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target
