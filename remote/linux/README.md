@@ -7,6 +7,12 @@ Windows 11（`win11-msi`）だった GPU 機（MSI Thin GF63・RTX 4060 Laptop 8
 - Mac と同じ道具（ssh・bash・Docker・Tailscale）がそのまま使え、Claude が扱いやすい。Windows だと PowerShell・資格情報マネージャー用に別の作りが要る。
 - Windows でしか動かないものは無く、中身はすべて消してよいと確認した。
 
+## いまの状態（2026-12-31）
+
+- ISO は Mac mini の `~/.cache/kaino/linux/kaino-msi.iso` に作成済み（Wi-Fi「Y」・パスワード9文字・ログインのハッシュ入り）。1Password の項目は「Linux ログイン（MSI）」（生成）と「Wi-Fi Y（自宅）」。
+- 残り：USB に書く（下の 2）→ MSI で起動（3）→ Claude が tailnet につなぐ（5）。
+- 値を標準入力で渡すときは `{ op read A; op read B; }`。`op read` が改行を付けるので echo を足すと2つ目が空になる（12/31 に一度、Wi-Fi のパスワードが空の ISO ができた。今は空なら止まる）。
+
 ## 入れ方（人がやるのは USB を差して起動するところだけ）
 
 1. Mac で ISO を作る：
