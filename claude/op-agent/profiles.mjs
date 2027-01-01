@@ -8,10 +8,12 @@ import { join, relative, sep } from "node:path";
 export const ACCOUNT = "my.1password.com";
 
 // vaults: サービスアカウントに読み取りだけを許す金庫。空なら op-login は使えない（ブラウザ操作だけ）。
+// writeVaults: 承認なしで新規保存（op item create）してよい金庫。無ければ vaults と同じ（setup-write.sh が読む）。
 export const PROFILES = {
   // 改野個人（me/ など）は全部の金庫を読む（2026-12-10 改野指示。Private はサービスアカウントが読めない仕様）。会社のセッションは自社の金庫だけ
   me: {
     port: 9333,
+    writeVaults: ["Claude Agent"], // 承認なしの新規保存は個人の金庫だけ。会社の金庫への保存は、その会社のディレクトリで行う（2027-01-01）
     vaults: [
       "Claude Agent", "Preferred Inc.", "Preferred Inc.｜IT", "Preferred Inc.｜Slow Rush Coffee",
       "Preferred Inc.｜みやび不動産", "Preferred Inc.｜[Ext] CORES", "Preferred Inc.｜[Ext] Sazae", "Preferred Inc.｜管理者",

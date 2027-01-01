@@ -19,7 +19,8 @@ iPhone / Fold / iPad
 | `login-core.mjs` | ログイン入力の本体。Mac mini の 1Password Connect が生きていればその REST API で読み、落ちていればサービスアカウントの op で読む（2026-12-27。`remote/op-connect/README.md`） |
 | `op-login-mcp.mjs` | MCP `op-login`（`login_candidates`・`login_fill`）。依存なしの stdio サーバー |
 | `op-login.mjs` | 同じことを手で試す CLI（`~/.local/bin/op-login`） |
-| `op-shim.sh` | `~/.local/bin/op` にリンク。Claude の中（`CLAUDECODE=1`）の読み取り（item get/list・read・inject・run・vault list・whoami）だけ、会社のサービスアカウントで動かす。書き込みと人の操作は本物の `op`（本人のログイン）へ渡す。`OP_AGENT_USE_DESKTOP=1` で本人のログインを強制。Connect が生きていれば read・inject・run・item get --format json は Connect へ回す。サービスアカウントへの呼び出しを `~/.local/state/kaino/op-sa-calls.log` に数え、10分60回・24時間800回を超えるとログイン以外の読み取りを断る（終了コード 75。上限は個人アカウント全体で1日1,000回を全社で分け合うため。2026-12-27） |
+| `op-shim.sh` | `~/.local/bin/op` にリンク。Claude の中（`CLAUDECODE=1`）の読み取り（item get/list・read・inject・run・vault list・whoami）だけ、会社のサービスアカウントで動かす。新規保存（item create）は書き込み用のサービスアカウントへ回す（下の「承認なしの新規保存」）。ほかの書き込みと人の操作は本物の `op`（本人のログイン）へ渡す。`OP_AGENT_USE_DESKTOP=1` で本人のログインを強制。Connect が生きていれば read・inject・run・item get --format json は Connect へ回す。サービスアカウントへの呼び出しを `~/.local/state/kaino/op-sa-calls.log` に数え、10分60回・24時間800回を超えるとログイン以外の読み取りを断る（終了コード 75。上限は個人アカウント全体で1日1,000回を全社で分け合うため。2026-12-27） |
+| `setup-write.sh` | 新規保存用のサービスアカウントを会社ごとに作り、その端末のキーチェーンに入れる（2027-01-01） |
 | `brand-profile.mjs` | 会社の Chrome のプロフィールに「Claude <会社>」の名前を付ける（起動直前に `playwright-mcp.sh` が呼ぶ。Sill で画面を見たとき見分けるため。テーマ色は Chrome が消すので付けない） |
 | `move-private.py` | 1回だけ使った移行スクリプト（Private のログインを Claude Agent 金庫へ移動） |
 
@@ -51,6 +52,20 @@ iPhone / Fold / iPad
   * ログイン以外（2026-12-10）: API キー・銀行・本人確認書類など28件を移動。クレジットカード16件は有効期限の欄（空の `validFrom`）の型が古く移動・削除が弾かれるので、空欄を除いた新しい項目を Claude Agent 金庫に作った（欄の数を照合）。**元の16件も Private から手で削除する**。
   * 移動中に 409 の再試行で2件が二重に作られたので、片方をアーカイブした（Wi2・TechTrain）。もとから Private に重複していた6組はそのまま。
 * 読み取りの上限は1時間1,000回（Families）。項目一覧は10分キャッシュ（`~/.cache/op-agent/index-<会社>.json`。ID・名前・URL・伏せた ID だけ）。1回の入力で読むのは1件。
+
+## 承認なしの新規保存（2027-01-01 改野指示）
+
+AI が新しいログインを保存するたびに Touch ID が要ったので、`op item create` だけを書き込み用のサービスアカウントで動かすようにした。
+
+* 読み取り用とは別のアカウント（「Claude Code <会社> write (<端末>)」。`read_items,write_items`）。トークンはキーチェーンの `op-sa-claude-write-<会社>`。
+* 金庫は会社ごとに自社の分だけ。`me` は「Claude Agent」だけ（`profiles.mjs` の `writeVaults`）。会社の金庫への保存は、その会社のディレクトリで行う。
+* `--vault` が無いときは、その会社の表の先頭の金庫に入れて、金庫名を標準エラーに出す（本人のログインの既定は Private で、Claude から読めないため）。
+* 他社の金庫・別アカウント（`--account`）・トークンが無い端末・edit / move / delete は、今までどおり本人の承認が要る。上書きは元の値を失うおそれがあるので自動にしていない。
+* **残るリスク**: 1Password の `write_items` は create だけに絞れず、edit・delete もできる。止めているのは `op-shim.sh` の振り分けだけなので、同じ Mac でトークンを直接読めば回避できる。
+* 検討してやめた案: Connect の書き込みトークン（`op` が書き込みに対応せず REST の道具が要る・Mac mini が止まると使えない）、承認画面の自動クリック（本人の権限を丸ごと渡すことになる）。
+* 保存した直後の `op read` は、Connect の同期を待つ数秒だけ失敗することがある。少し待って読み直す。
+* 確かめたこと（2027-01-01・Mac mini）: 6社で実際に保存し、ID とパスワードを読み戻して一致。振り分けは偽の `op` で11通り。
+* 入っている端末: Mac mini だけ。ほかの端末では、その端末の上で `claude/op-agent/setup-write.sh` を流す（作成の承認が1回出る）。
 
 ## 安全のための決まり
 

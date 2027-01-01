@@ -2,7 +2,8 @@
 # op のラッパー（~/.local/bin/op にリンク）。AI エージェントの中（Claude Code は CLAUDECODE=1、Devin などは AI_AGENT、Codex は CODEX_THREAD_ID）で読み取りのコマンドだけ、
 # 起動したディレクトリの会社のサービスアカウント（キーチェーン op-sa-claude-<会社>）で動かす。
 # Touch ID が要らないので、出先（Remote Control）からでも止まらない。
-# 書き込み（create・edit・move・delete など）と、人がターミナルで打つ op は、いつもどおり本人のログインで動く。
+# 新規保存（item create）は、宛先が自社の金庫なら書き込み用のサービスアカウント（op-sa-claude-write-<会社>。setup-write.sh）で動かす（2027-01-01）。
+# 既存の値を変える・消す書き込み（edit・move・delete など）と、人がターミナルで打つ op は、いつもどおり本人のログインで動く。
 REAL=/opt/homebrew/bin/op
 [ -x "$REAL" ] || REAL=/usr/local/bin/op
 
@@ -42,6 +43,39 @@ if { [ "${CLAUDECODE:-}" != "1" ] && [ -z "${AI_AGENT:-}" ] && [ -z "${CODEX_THR
   # op-login はトークンを自分で渡してくる。断らずに数えるだけにする（ログインを止めないため）
   [ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && op_budget_log login
   exec "$REAL" "$@"
+fi
+
+# --- 新規保存（2027-01-01） ---------------------------------------------------------
+# 承認なしにするのは create だけ。トークンの権限では edit・delete もできてしまうので、ここで回さないことで守る。
+# 別のアカウント・自社以外の金庫・トークンが無い端末は、本人のログイン（承認あり）へ。
+if [ "${1:-} ${2:-}" = "item create" ]; then
+  vault=""; acct=""; prev=""; WARGS=()
+  for a in "$@"; do
+    case "$prev" in
+      --vault) vault="$a"; prev=""; continue ;;
+      --account) acct="$a"; prev=""; continue ;;
+    esac
+    case "$a" in
+      --vault|--account) prev="$a"; continue ;;
+      --vault=*) vault="${a#--vault=}"; continue ;;
+      --account=*) acct="${a#--account=}"; continue ;;
+    esac
+    prev=""; WARGS+=("$a")
+  done
+  case "$acct" in ""|my|my.1password.com) ;; *) exec "$REAL" "$@" ;; esac
+  DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+  CO="$(node "$DIR/profiles.mjs" "$PWD" 2>/dev/null | cut -d' ' -f1)"
+  MAP="$HOME/.config/kaino/op-write-vaults.tsv"
+  # --vault が無いときは会社の表の先頭の金庫に入れる（本人のログインの既定は Private で、Claude からは読めないため）
+  hit="$(V="$vault" awk -F'\t' -v c="${CO:-me}" '$1 == c && (ENVIRON["V"] == "" || ENVIRON["V"] == $2 || ENVIRON["V"] == $3) {print $3 "\t" $2; exit}' "$MAP" 2>/dev/null)"
+  TOKEN=""
+  [ -n "$hit" ] && TOKEN="$(security find-generic-password -a "$USER" -s "op-sa-claude-write-${CO:-me}" -w 2>/dev/null)"
+  [ -n "$TOKEN" ] || exec "$REAL" "$@"
+  [ -n "$vault" ] || echo "[op-shim] --vault が無いので「${hit#*$'\t'}」に保存します。" >&2
+  op_budget_check
+  op_budget_log write
+  unset OP_CONNECT_HOST OP_CONNECT_TOKEN
+  OP_SERVICE_ACCOUNT_TOKEN="$TOKEN" exec "$REAL" "${WARGS[@]}" --vault "${hit%%$'\t'*}"
 fi
 
 # 読み取りのコマンドか（サブコマンドの組み合わせで判定）

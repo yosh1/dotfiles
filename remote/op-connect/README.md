@@ -28,7 +28,8 @@ Claude（MacBook / Mac mini）
 | `op read`・`op inject`・`op run`・`op item get --format json` | Connect |
 | op-login（一覧・ID/パスワード・ワンタイムコード） | Connect の REST API（`totp` 欄で今のコードが返る） |
 | `op item list`・`op vault list`・`op item get --otp`・`op document get` | サービスアカウント（CLI が Connect に対応していない） |
-| 書き込み（create・edit など）・人のターミナル | 本人のログイン（従来どおり） |
+| 新規保存（`op item create`。自社の金庫だけ） | 書き込み用のサービスアカウント（2027-01-01。`claude/op-agent/README.md`） |
+| ほかの書き込み（edit・move・delete）・人のターミナル | 本人のログイン（従来どおり） |
 
 `OP_AGENT_NO_CONNECT=1` で Connect を使わない。
 
