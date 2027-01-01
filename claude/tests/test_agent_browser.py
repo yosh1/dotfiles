@@ -1,85 +1,63 @@
-"""claude/bin/agent-browser（ラッパー）と guard-agent-browser.py のテスト。
+"""claude/bin/agent-browser（ラッパー）のテスト。
 
 実行: python3 -m unittest discover -s claude/tests -v （dotfiles 直下で）
 """
 import importlib.util
-import json
 import os
-import subprocess
+import re
 import sys
 import unittest
 from importlib.machinery import SourceFileLoader
+from unittest import mock
 
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin")
-WRAPPER = os.path.join(BIN, "agent-browser")
-loader = SourceFileLoader("agent_browser_wrapper", WRAPPER)
-spec = importlib.util.spec_from_loader(loader.name, loader)
+loader = SourceFileLoader("agent_browser_wrapper", os.path.join(BIN, "agent-browser"))
 sys.dont_write_bytecode = True
-ab = importlib.util.module_from_spec(spec)
+ab = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(ab)
 
 
 class WrapperTest(unittest.TestCase):
-    def test_refused(self):
-        for argv in (["connect", "9341"], ["--cdp", "9341", "snapshot"], ["--cdp=9341", "snapshot"],
-                     ["snapshot", "--cdp", "9341"], ["--observe", "connect", "9341"], ["--session", "x", "connect", "9341"],
-                     ["--auto-connect", "open", "x"], ["--profile", "Default", "open", "x"], ["-p", "browserbase", "open", "x"],
-                     ["--config", "x.json", "open", "x"], ["--args", "--user-data-dir=/x", "open", "x"],
-                     ["auth", "login", "github"], ["state", "load", "a.json"], ["cookies", "set", "--curl", "f"], ["mcp"]):
+    def run_main(self, argv, who=("me", "9333"), env=None):
+        """本体に渡る (引数, 環境変数) を返す。断られたら終了コード。"""
+        with mock.patch.object(ab, "company", return_value=who), mock.patch.object(ab.os, "execve") as ex, \
+             mock.patch.object(ab.os.path, "exists", return_value=True), \
+             mock.patch.dict(os.environ, env or {}, clear=True), mock.patch.object(sys, "argv", ["agent-browser", *argv]), \
+             mock.patch("sys.stderr"):
+            rc = ab.main()
+            return (ex.call_args[0][1][1:], ex.call_args[0][2]) if ex.called else rc
+
+    def test_ports_match_profiles(self):
+        src = open(os.path.join(BIN, "..", "op-agent", "profiles.mjs"), encoding="utf-8").read()
+        self.assertEqual(set(re.findall(r"port: (\d+)", src)), ab.COMPANY_PORTS)
+
+    def test_company_alias_and_pin(self):
+        pref = ("preferred-inc", "9341")
+        for argv, want in ((["connect", "company"], ["connect", "9341"]), (["--cdp", "company", "snapshot"], ["--cdp", "9341", "snapshot"]),
+                           (["--cdp=company", "snapshot"], ["--cdp=9341", "snapshot"])):
             with self.subTest(argv=argv):
-                self.assertIsNotNone(ab.violation(argv))
+                args, env = self.run_main(argv, pref)
+                self.assertEqual(args, want)
+                self.assertEqual(env["AGENT_BROWSER_PIN_TAB"], "1")
 
-    def test_allowed(self):
-        for argv in (["open", "http://localhost:3000"], ["snapshot", "-i", "--delta"], ["--observe", "click", "@e2"],
-                     ["--session", "x", "fill", "@e1", "connect"], ["fill", "@e1", "--", "--cdp"], ["vitals"],
-                     ["find", "text", "state", "click"], ["screenshot", "/tmp/a.png"], ["--version"]):
+    def test_other_company_is_refused_only_from_company_dir(self):
+        pref = ("preferred-inc", "9341")
+        for argv in (["connect", "9343"], ["--cdp=9343", "snapshot"], ["connect", "ws://127.0.0.1:9343/devtools/browser/x"]):
+            self.assertEqual(self.run_main(argv, pref), 64)
+        self.assertEqual(self.run_main(["get", "url"], pref, {"AGENT_BROWSER_CDP": "9343"}), 64)
+        self.assertEqual(self.run_main(["connect", "9343"])[0], ["connect", "9343"])      # me からは自由
+        self.assertEqual(self.run_main(["connect", "9222"], pref)[0], ["connect", "9222"])  # 会社以外のブラウザも自由
+
+    def test_everything_else_passes_through(self):
+        for argv in (["open", "http://localhost"], ["--profile", "Default", "open", "x"], ["auth", "login", "x"], ["batch"],
+                     ["--auto-connect", "snapshot"], ["fill", "@e1", "company"]):
             with self.subTest(argv=argv):
-                self.assertIsNone(ab.violation(argv))
+                self.assertEqual(self.run_main(argv, ("q2a", "9344"))[0], argv)
 
-    def test_batch(self):
-        self.assertEqual(ab.batch_violation(["open http://localhost", "connect 9341"], None), "connect")
-        self.assertEqual(ab.batch_violation([], '[["open","http://localhost"],["connect","9341"]]'), "connect")
-        self.assertIsNone(ab.batch_violation(["--bail", "open http://localhost", "click @e1"], None))
-        self.assertIsNotNone(ab.batch_violation([], "not json"))
-
-    def test_env_is_cleaned(self):
-        env = ab.clean_env({"AGENT_BROWSER_CDP": "9341", "AGENT_BROWSER_PROFILE": "x", "AGENT_BROWSER_CONFIG": "evil",
-                            "AGENT_BROWSER_OBSERVE": "1", "PATH": "p"})
-        self.assertNotIn("AGENT_BROWSER_CDP", env)
-        self.assertNotIn("AGENT_BROWSER_PROFILE", env)
-        self.assertNotEqual(env["AGENT_BROWSER_CONFIG"], "evil")
-        self.assertEqual(env["AGENT_BROWSER_OBSERVE"], "1")
-
-    def test_exit_code(self):
-        r = subprocess.run([WRAPPER, "connect", "9341"], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 64)
-        self.assertIn("Playwright", r.stderr)
-
-
-class GuardTest(unittest.TestCase):
-    def run_hook(self, cmd, env=None):
-        r = subprocess.run(["/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable,
-                            os.path.join(BIN, "guard-agent-browser.py")],
-                           input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}),
-                           capture_output=True, text=True, env={**os.environ, **(env or {})})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout.strip() else None
-
-    def test_cases(self):
-        deny = ("npx agent-browser --cdp 9341 snapshot", "npx -y agent-browser@latest open x", "cd x && pnpm dlx agent-browser open x",
-                "./node_modules/.bin/agent-browser connect 9341", "A=1 claude/agent-browser/node_modules/.bin/agent-browser open x",
-                "npm i -g agent-browser", "npm install agent-browser --global", "brew install agent-browser")
-        ok = ("agent-browser open http://localhost:3000", "npm view agent-browser version", "ls claude/agent-browser/node_modules",
-              "npm ci --prefix claude/agent-browser", "git commit -m 'npx agent-browser を止める'", "grep -rn 'npx agent-browser' docs")
-        for c in deny:
-            with self.subTest(cmd=c):
-                self.assertEqual(self.run_hook(c), "deny")
-        for c in ok:
-            with self.subTest(cmd=c):
-                self.assertIsNone(self.run_hook(c))
-
-    def test_disabled(self):
-        self.assertIsNone(self.run_hook("npx agent-browser", {"CLAUDE_AGENT_BROWSER_GUARD": "0"}))
+    def test_explicit_values_win(self):
+        _, env = self.run_main(["open", "x"], env={"AGENT_BROWSER_SESSION": "mine", "AGENT_BROWSER_EXECUTABLE_PATH": "/c"})
+        self.assertEqual((env["AGENT_BROWSER_SESSION"], env["AGENT_BROWSER_EXECUTABLE_PATH"]), ("mine", "/c"))
+        self.assertNotIn("AGENT_BROWSER_PIN_TAB", env)
 
 
 if __name__ == "__main__":

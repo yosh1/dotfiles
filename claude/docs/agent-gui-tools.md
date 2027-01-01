@@ -19,8 +19,8 @@
 
 | 用途 | 道具 |
 |---|---|
-| ログインが要る業務（会社の管理画面など） | Playwright MCP ＋ `op-login`（今のまま） |
-| ログイン不要の動作確認（localhost・ステージング） | **agent-browser 0.45.1** |
+| 開発中の画面の動作確認 | **agent-browser 0.45.1**（使い捨てのブラウザ） |
+| ログイン済みの業務画面 | Playwright MCP ＋ `op-login`、または `agent-browser connect company` |
 | 性能・通信の細かい調査 | まず agent-browser の `vitals`・`profiler`・`network`。足りないときだけ Chrome DevTools MCP |
 | Chrome の外のアプリ | cua-driver |
 
@@ -38,13 +38,16 @@
 - `--observe` は基準を `snapshot -i --delta` で取ると、「保存に失敗 500」という文言の変化を `unchanged` と返した。基準は `-i` なしで取る。
 - 実案件でのトークン削減量は未検証。
 
-### 止め方
+### 制限より自由度を優先（2027-01-01 改野「いや、自由度とか優先で」）
 
-- 本体は `claude/agent-browser/`（版を固定）。PATH にあるのはラッパー `claude/bin/agent-browser` で、`connect`・`--cdp`・`--auto-connect`・`--profile`・`auth`・`--config` など、動いているブラウザへの接続とログインの持ち込みを断る（`batch` の中と環境変数も見る）。シェルからはどの会社の Chrome（9333・9341〜9347）にもつながるので、全社ルール7を守るため。ラッパーなので Codex・Devin から呼んでも効く。
-- hook `guard-agent-browser.py` は、`npx agent-browser` などラッパーを通さない起動を止める（Claude Code だけ。Codex・Devin には未登録）。
-- どちらも文字列の照合で、事故防止。スクリプトの中から本体を呼べば素通りする。
-- Electron アプリにつなぐ用途（`--cdp`）も今は使えない。要るときに、ポートを絞って許す形を考える。
-- 版を上げるとき: `package.json` を直して `npm install --ignore-scripts`、`python3 -m unittest discover -s claude/tests`、接続系の新しいコマンド・フラグが増えていないか `agent-browser --help` を見る。
+最初は、接続とログインの持ち込みを全部断るラッパーと、直接起動を止める hook（`guard-agent-browser.py`）を入れたが、同じ日に外した。上の表は目安で、仕事に合うほうを使ってよい。
+
+- 本体は `claude/agent-browser/`（版を固定）。PATH にあるのは薄いラッパー `claude/bin/agent-browser` で、セッション名・Chrome の場所・タブの固定の既定値を足すだけ。フラグと環境変数の指定が優先される。
+- `agent-browser connect company`（または `--cdp company`）で、今のフォルダの会社の Chrome につながる。Chrome が動いていないときは、Playwright MCP を1回使うと立ち上がる。
+- つなぐときは `AGENT_BROWSER_PIN_TAB=1` を付けるので、自分用の新しいタブで動き、開いているタブを奪わない（使い捨ての Chrome で確認）。`close` しても Chrome は落ちず、自分のタブは残るので、先に `tab close` する。
+- Chrome が再起動したあとに `tab_gone` と出たら、`agent-browser tab new <url>` でつなぎ直す。
+- 残した制限は1つ: 会社のフォルダから**別の会社の** Chrome のポートへはつながない（全社ルール7）。`me/`・`dotfiles/`・作業場の直下からは全部つなげる。
+- 版を上げるとき: `package.json` を直して `npm install --ignore-scripts`、`python3 -m unittest discover -s claude/tests`。
 
 ## cua-driver の設定
 
@@ -62,7 +65,7 @@
 - `claude.ai` のコネクタ（Gmail・Todoist など）はアカウントに付くもので、引き継がれない。
 - `multi-mcp` はどのアカウントでも会社で絞らず、全社を横断で見られるままにする（2026-12-30 改野判断。Macbee のアカウントだけ Macbee に絞る案は採らない。読んだ内容がそのアカウントの契約側の会話に入ることは伝えた上での判断）。
 
-- Orca の各プロフィールの `settings.json` は symlink ではなくコピー。hook を足したら各プロフィールにも足す（2027-01-01 に `guard-agent-browser.py` を2つに追加。Orca が自動で写すかは未確認）。
+- Orca の各プロフィールの `settings.json` は symlink ではなくコピー。hook や許可を足したら各プロフィールにも足す（Orca が自動で写すかは未確認）。
 
 ## 未検証（許可が入ったら確かめる）
 
@@ -76,5 +79,5 @@
 
 - cua-driver: `/bin/bash -c "$(curl -fsSL https://cua.ai/driver/uninstall.sh)"`（中身を読んでから実行する）
 - Paseo: `brew uninstall --cask paseo`
-- agent-browser: `rm ~/.local/bin/agent-browser` と、`settings.json` の `guard-agent-browser.py` の行を消す
+- agent-browser: `rm ~/.local/bin/agent-browser`
 - Beeper: `brew uninstall --cask beeper` と `claude mcp remove beeper -s user`

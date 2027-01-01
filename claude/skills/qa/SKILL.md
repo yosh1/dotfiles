@@ -1,14 +1,15 @@
 ---
 name: qa
-description: 動いているサイト・API・CLI を実際に操作して不具合を探し、再現 → 回帰テスト → 最小の修正 → 再確認 の順で直す。ブラウザは、ログイン不要なら agent-browser、ログインが要るなら Playwright MCP を使う。「QA して」「動作確認して」「ステージングを触って確かめて」「本番前にひととおり見て」に使う。直さず報告だけなら「--report-only」。gstack の /qa を移植したもの。
+description: 動いているサイト・API・CLI を実際に操作して不具合を探し、再現 → 回帰テスト → 最小の修正 → 再確認 の順で直す。ブラウザは agent-browser か Playwright MCP を使う。「QA して」「動作確認して」「ステージングを触って確かめて」「本番前にひととおり見て」に使う。直さず報告だけなら「--report-only」。gstack の /qa を移植したもの。
 ---
 
 # qa — 試す → 直す → 確かめる
 
 出典: gstack `/qa`（MIT）。ブラウザは対象で選ぶ。
 
-- **ログイン不要（localhost・ステージング）**: `agent-browser`（CLI）。毎回まっさらな専用ブラウザで動く。
-- **ログインが要る画面**: Playwright MCP（`mcp__playwright__*`）。ログインは `mcp__op-login__login_fill`。agent-browser でパスワードを打たない。
+- **まず `agent-browser`（CLI）**: 操作後の差分と失敗した通信が1回で返る。既定は使い捨ての専用ブラウザ。
+- **ログイン済みの画面**: `agent-browser connect company` で会社の Chrome に自分用のタブでつなぐか、Playwright MCP（`mcp__playwright__*`）。ログインの入力は `mcp__op-login__login_fill`。
+- 片方でうまくいかなければ、もう片方に替えてよい。
 
 agent-browser の回し方:
 ```
@@ -16,7 +17,7 @@ agent-browser open http://localhost:3000
 agent-browser snapshot --delta            # 基準を取る。-i を付けない（付けるとエラー文などの変化を拾えない）
 agent-browser --observe click @e2         # 変わった行と、失敗した通信（4xx/5xx）・例外だけが返る
 agent-browser errors                      # ほかに console / vitals / a11y / set viewport 375 812 / screenshot <path>
-agent-browser close
+agent-browser close                       # 会社の Chrome につないだときは、先に `tab close` で自分のタブを閉じる
 ```
 `--observe` が `unchanged` でも「変化なし」と決めつけない。遅れて出る表示は拾えないので、合否は `snapshot` かスクリーンショットで確かめる。
 
