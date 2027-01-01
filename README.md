@@ -83,6 +83,9 @@ ln -sf $(pwd)/cursor/mcp.json      ~/.cursor/mcp.json
 cd claude/op-agent && npm install && ln -sf $(pwd)/op-login.mjs ~/.local/bin/op-login && cd ../..
 claude mcp add playwright -s user -- $(pwd)/claude/op-agent/playwright-mcp.sh
 
+# ログイン不要の動作確認用ブラウザ（使い分けは claude/docs/agent-gui-tools.md）
+npm ci --ignore-scripts --prefix claude/agent-browser && ln -sfn $(pwd)/claude/bin/agent-browser ~/.local/bin/agent-browser
+
 # Editor
 ln -sf $(pwd)/vim/.vimrc ~/.vimrc
 ln -sf $(pwd)/editor/.editorconfig ~/.editorconfig

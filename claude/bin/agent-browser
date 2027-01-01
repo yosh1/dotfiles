@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""agent-browser（Vercel）を「ログイン不要の動作確認」だけに使うためのラッパー（2027-01-01）。
+
+~/.local/bin/agent-browser からリンクする。版は claude/agent-browser/package.json で固定。
+毎回まっさらな専用ブラウザを立ち上げ、次のものは断る（終了コード 64）。
+  - 動いているブラウザへの接続（connect・--cdp・--auto-connect・--provider）。会社別 Chrome（9333・9341〜9347）は
+    シェルからならどの会社のものにもつながってしまい、全社ルール7（資産を共用しない）が破れるため
+  - ログイン状態の持ち込み・保存（--profile・--state・--restore・auth・state・cookies set --curl など）
+  - 設定や起動引数の差し替え（--config・--args・--executable-path・plugin・mcp など）。上の制限を外せるため
+ログインが要る画面は Playwright MCP ＋ op-login を使う。経緯は claude/docs/agent-gui-tools.md。
+事故防止であって、セキュリティの境界ではない（本体を直接呼べば素通りする。それは guard-agent-browser.py が止める）。
+"""
+from __future__ import annotations
+import json
+import os
+import re
+import shlex
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PKG = os.path.join(HERE, "..", "agent-browser")
+REAL = os.path.join(PKG, "node_modules", ".bin", "agent-browser")
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+BANNED_COMMANDS = {
+    "connect", "auth", "state", "profiles", "plugin", "mcp", "chat", "poppy", "dashboard", "install", "upgrade",
+}
+BANNED_FLAGS = {
+    "--cdp", "--cdp-headers", "--capabilities", "--auto-connect", "--provider", "-p", "--profile", "--state",
+    "--restore", "--session-name", "--config", "--args", "--executable-path", "--extension", "--curl",
+}
+# 環境変数でも同じことができるので、害のないものだけ残す
+KEEP_ENV = {
+    "AGENT_BROWSER_SESSION", "AGENT_BROWSER_OBSERVE", "AGENT_BROWSER_HEADED", "AGENT_BROWSER_COLOR_SCHEME",
+    "AGENT_BROWSER_SCREENSHOT_DIR", "AGENT_BROWSER_DOWNLOAD_PATH", "AGENT_BROWSER_MAX_OUTPUT",
+    "AGENT_BROWSER_ALLOWED_DOMAINS", "AGENT_BROWSER_ENGINE",
+}
+
+
+def violation(argv: list[str]) -> str | None:
+    """断る理由になった引数を返す。問題なければ None。"""
+    command = None
+    prev_flag = False
+    for a in argv:
+        if a == "--":
+            break
+        if a.startswith("-") and len(a) > 1:
+            name = a.split("=", 1)[0]
+            if name in BANNED_FLAGS:
+                return name
+            prev_flag = "=" not in a
+            continue
+        if command is None:
+            # フラグの直後の語は「フラグの値」か「コマンド」か区別できないので、両方の可能性を見る
+            if a in BANNED_COMMANDS:
+                return a
+            if not prev_flag:
+                command = a
+        prev_flag = False
+    return None
+
+
+def batch_violation(argv: list[str], stdin_text: str | None) -> str | None:
+    """batch の中のコマンド（引数の文字列、または標準入力の JSON）も同じ基準で見る。"""
+    for a in argv:
+        try:
+            v = violation(shlex.split(a))
+        except ValueError:
+            v = None
+        if v:
+            return v
+    if stdin_text:
+        try:
+            rows = json.loads(stdin_text)
+        except ValueError:
+            return "batch の標準入力（JSON として読めない）"
+        for row in rows if isinstance(rows, list) else [rows]:
+            words = row if isinstance(row, list) else shlex.split(str(row))
+            v = violation([str(w) for w in words])
+            if v:
+                return v
+    return None
+
+
+def session_name(env: dict) -> str:
+    """並行セッションが同じブラウザを取り合わないよう、フォルダと Claude のセッションで分ける。"""
+    root = os.path.join(os.path.expanduser("~"), "Documents", "github")
+    rel = os.path.relpath(os.getcwd(), root)
+    top = "me" if rel.startswith("..") or rel == "." else rel.split(os.sep)[0]
+    sid = re.sub(r"[^A-Za-z0-9]", "", env.get("CLAUDE_CODE_SESSION_ID", ""))[:8]
+    return re.sub(r"[^A-Za-z0-9_-]", "-", top) + (f"-{sid}" if sid else "")
+
+
+def clean_env(env: dict) -> dict:
+    out = {k: v for k, v in env.items() if not k.startswith("AGENT_BROWSER_") or k in KEEP_ENV}
+    out["AGENT_BROWSER_CONFIG"] = os.path.join(PKG, "config.json")  # ~/.agent-browser と ./agent-browser.json を読ませない
+    if os.path.exists(CHROME):
+        out["AGENT_BROWSER_EXECUTABLE_PATH"] = CHROME  # Chrome for Testing を別に落とさない（プロフィールは毎回使い捨て）
+    out.setdefault("AGENT_BROWSER_SESSION", session_name(env))
+    return out
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    bad = violation(argv)
+    stdin_text = None
+    if not bad and "batch" in argv:
+        rest = argv[argv.index("batch") + 1:]
+        if not any(not a.startswith("-") for a in rest) and not sys.stdin.isatty():
+            stdin_text = sys.stdin.read()
+        bad = batch_violation(rest, stdin_text)
+    if bad:
+        print(f"[agent-browser] `{bad}` は使えない。このコマンドは、ログイン不要の画面（localhost・ステージング）を"
+              "専用の空のブラウザで確かめるためのもの。ログインが要る画面や会社の Chrome は Playwright MCP ＋ op-login を使う。"
+              "（dotfiles/claude/docs/agent-gui-tools.md）", file=sys.stderr)
+        return 64
+    if not os.path.exists(REAL):
+        print(f"[agent-browser] 本体が無い。`npm ci --ignore-scripts --prefix {os.path.normpath(PKG)}` を実行する。", file=sys.stderr)
+        return 69
+    if stdin_text is not None:
+        r, w = os.pipe()
+        if os.fork() == 0:
+            os.close(r)
+            with os.fdopen(w, "w") as f:
+                f.write(stdin_text)
+            os._exit(0)
+        os.close(w)
+        os.dup2(r, 0)
+    os.execve(REAL, [REAL, *argv], clean_env(dict(os.environ)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -29,7 +29,7 @@
 | `/review` | Skill `landing-review` | `skills/landing-review/` | 日本語化。チェックリストを Node/Python/D1/Supabase 中心に簡略化。Codex のレビューは会社・案件で可否を分けた |
 | `/gstack-ship` | Skill `ship-pr` | `skills/ship-pr/` | マージしない。PR 本文に「確かめたこと／確かめていないこと」。組み込みの `/ship` とは別 |
 | `/build-check` | Skill `build-check` | `skills/build-check/` | 専用 CLI ではなく、リポジトリが宣言したコマンドを探して回す |
-| `/qa` | Skill `qa` | `skills/qa/` | ブラウザは Playwright MCP、ログインは op-login。本番は読み取りと可逆な操作だけ |
+| `/qa` | Skill `qa` | `skills/qa/` | ブラウザは、ログイン不要なら agent-browser（2027-01-01〜）、要るなら Playwright MCP ＋ op-login。本番は読み取りと可逆な操作だけ |
 | `/office-hours` | Skill `office-hours` | `skills/office-hours/` | 設計メモをその会社のリポジトリの `docs/design/` に残す。顧客名を検索に出さない |
 | `/autoplan`・`/plan-ceo-review`・`/plan-eng-review` | Skill `plan-review` | `skills/plan-review/` | 3 つを 1 つに。効果未確認なので軽くした |
 | `/freeze`・`/unfreeze` | Skill `freeze` ＋ hook `guard-freeze.py` | | **セッションごと**の状態にした（並行セッションを止めない）。会社をまたいだ編集の事故防止に使う |

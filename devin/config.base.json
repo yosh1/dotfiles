@@ -35,7 +35,8 @@
       "mcp__playwright__*",
       "mcp__op-login__*",
       "mcp__pencil__*",
-      "Exec(codex-image)"
+      "Exec(codex-image)",
+      "Exec(agent-browser)"
     ],
     "deny": [
       "Exec(git push --force)",

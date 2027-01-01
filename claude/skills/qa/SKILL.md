@@ -1,11 +1,24 @@
 ---
 name: qa
-description: 動いているサイト・API・CLI を実際に操作して不具合を探し、再現 → 回帰テスト → 最小の修正 → 再確認 の順で直す。ブラウザは Playwright MCP を使う。「QA して」「動作確認して」「ステージングを触って確かめて」「本番前にひととおり見て」に使う。直さず報告だけなら「--report-only」。gstack の /qa を移植したもの。
+description: 動いているサイト・API・CLI を実際に操作して不具合を探し、再現 → 回帰テスト → 最小の修正 → 再確認 の順で直す。ブラウザは、ログイン不要なら agent-browser、ログインが要るなら Playwright MCP を使う。「QA して」「動作確認して」「ステージングを触って確かめて」「本番前にひととおり見て」に使う。直さず報告だけなら「--report-only」。gstack の /qa を移植したもの。
 ---
 
 # qa — 試す → 直す → 確かめる
 
-出典: gstack `/qa`（MIT）。ブラウザは CLAUDE.md の決まりどおり Playwright MCP（`mcp__playwright__*`）を使う。ログインは `mcp__op-login__login_fill`。
+出典: gstack `/qa`（MIT）。ブラウザは対象で選ぶ。
+
+- **ログイン不要（localhost・ステージング）**: `agent-browser`（CLI）。毎回まっさらな専用ブラウザで動く。
+- **ログインが要る画面**: Playwright MCP（`mcp__playwright__*`）。ログインは `mcp__op-login__login_fill`。agent-browser でパスワードを打たない。
+
+agent-browser の回し方:
+```
+agent-browser open http://localhost:3000
+agent-browser snapshot --delta            # 基準を取る。-i を付けない（付けるとエラー文などの変化を拾えない）
+agent-browser --observe click @e2         # 変わった行と、失敗した通信（4xx/5xx）・例外だけが返る
+agent-browser errors                      # ほかに console / vitals / a11y / set viewport 375 812 / screenshot <path>
+agent-browser close
+```
+`--observe` が `unchanged` でも「変化なし」と決めつけない。遅れて出る表示は拾えないので、合否は `snapshot` かスクリーンショットで確かめる。
 
 ## 0. 準備
 - 対象（URL・コマンド・API）と範囲を決める。指定が無ければ `git diff <base> --stat` から変更の影響する画面・API を選ぶ。
@@ -15,7 +28,7 @@ description: 動いているサイト・API・CLI を実際に操作して不具
 
 ## 1. 基準を取る（直す前に）
 主要な流れ（ログイン・一覧・詳細・作成・エラー時）をひととおり操作し、見つけたものを記録する。
-- 画面: `browser_snapshot`・`browser_take_screenshot`・`browser_console_messages`（コンソールエラー）・`browser_network_requests`（4xx/5xx）
+- 画面（Playwright の場合）: `browser_snapshot`・`browser_take_screenshot`・`browser_console_messages`（コンソールエラー）・`browser_network_requests`（4xx/5xx）
 - 狭い幅（375px）でも見る（`browser_resize`）
 - API・CLI: 正常・境界値・不正入力・権限なしを実際に叩く
 

@@ -13,6 +13,39 @@
 | Proton Pass | 入れない | エージェント用トークン（金庫を絞る・理由つき監査ログ）は良いが、1Password のサービスアカウントで同じことができている。移行は全社の金庫と Macbee の会社アカウントの作り直しになる。passkey を AI が使える仕組みは確認できなかった |
 | Proton Authenticator | 入れない | ワンタイムコードは 1Password（`login_fill` の `otp: true`）で足りている |
 
+## agent-browser を足した（2027-01-01）
+
+きっかけは X の投稿（agent-browser・browser-use CLI・ego-browser・素の CDP の使い分け）。改野「どんどん進めて」で導入。
+
+| 用途 | 道具 |
+|---|---|
+| ログインが要る業務（会社の管理画面など） | Playwright MCP ＋ `op-login`（今のまま） |
+| ログイン不要の動作確認（localhost・ステージング） | **agent-browser 0.45.1** |
+| 性能・通信の細かい調査 | まず agent-browser の `vitals`・`profiler`・`network`。足りないときだけ Chrome DevTools MCP |
+| Chrome の外のアプリ | cua-driver |
+
+入れなかったもの: browser-use（ログイン済み Chrome を AI の書いた Python で動かす。今の構成と重なり、操作を絞りにくい）／Ego lite（上の表のとおり）。
+
+### 実測（150行の表と、500 を返す保存ボタンのダミーページ。各1回・文字数）
+
+| | Playwright MCP 0.0.86 | agent-browser 0.45.1 |
+|---|---|---|
+| 画面全体の読み取り | 39,500 | 23,769（`-i`）／28,739（全体） |
+| 保存のクリック | 325（エラーは件数だけ） | 99（`GET /api 500` まで出る） |
+| 入力済みパスワード | 平文で出る | `••••`（`get value` では平文） |
+
+- 作者の「トークン 5〜50 倍減」は、毎回画面全体を読み直す使い方と比べたとき。Playwright もクリックでは全体を返さず、`browser_find` なら 284 字で済む。
+- `--observe` は基準を `snapshot -i --delta` で取ると、「保存に失敗 500」という文言の変化を `unchanged` と返した。基準は `-i` なしで取る。
+- 実案件でのトークン削減量は未検証。
+
+### 止め方
+
+- 本体は `claude/agent-browser/`（版を固定）。PATH にあるのはラッパー `claude/bin/agent-browser` で、`connect`・`--cdp`・`--auto-connect`・`--profile`・`auth`・`--config` など、動いているブラウザへの接続とログインの持ち込みを断る（`batch` の中と環境変数も見る）。シェルからはどの会社の Chrome（9333・9341〜9347）にもつながるので、全社ルール7を守るため。ラッパーなので Codex・Devin から呼んでも効く。
+- hook `guard-agent-browser.py` は、`npx agent-browser` などラッパーを通さない起動を止める（Claude Code だけ。Codex・Devin には未登録）。
+- どちらも文字列の照合で、事故防止。スクリプトの中から本体を呼べば素通りする。
+- Electron アプリにつなぐ用途（`--cdp`）も今は使えない。要るときに、ポートを絞って許す形を考える。
+- 版を上げるとき: `package.json` を直して `npm install --ignore-scripts`、`python3 -m unittest discover -s claude/tests`、接続系の新しいコマンド・フラグが増えていないか `agent-browser --help` を見る。
+
 ## cua-driver の設定
 
 - v0.82.1 を `/Applications/CuaDriver.app` に入れ、`~/.local/bin/cua-driver` にリンク。インストーラは中身を読んでから `--no-connect --no-modify-path --no-test` で実行した（Claude Code などへの自動登録をさせないため）。ダウンロードは SHA256SUMS と照合済み（cosign が無いので署名の検証はしていない）。
@@ -29,6 +62,8 @@
 - `claude.ai` のコネクタ（Gmail・Todoist など）はアカウントに付くもので、引き継がれない。
 - `multi-mcp` はどのアカウントでも会社で絞らず、全社を横断で見られるままにする（2026-12-30 改野判断。Macbee のアカウントだけ Macbee に絞る案は採らない。読んだ内容がそのアカウントの契約側の会話に入ることは伝えた上での判断）。
 
+- Orca の各プロフィールの `settings.json` は symlink ではなくコピー。hook を足したら各プロフィールにも足す（2027-01-01 に `guard-agent-browser.py` を2つに追加。Orca が自動で写すかは未確認）。
+
 ## 未検証（許可が入ったら確かめる）
 
 - bounded で、manifest に無いアプリ（Slack など）が `bounded_resource_outside_manifest` で拒否されるか。
@@ -41,4 +76,5 @@
 
 - cua-driver: `/bin/bash -c "$(curl -fsSL https://cua.ai/driver/uninstall.sh)"`（中身を読んでから実行する）
 - Paseo: `brew uninstall --cask paseo`
+- agent-browser: `rm ~/.local/bin/agent-browser` と、`settings.json` の `guard-agent-browser.py` の行を消す
 - Beeper: `brew uninstall --cask beeper` と `claude mcp remove beeper -s user`
